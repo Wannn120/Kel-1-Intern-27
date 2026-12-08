@@ -22,9 +22,14 @@ def config():
     }
 
 
+def ready(controller, now=0):
+    controller.start(now=now)
+    controller.mark_preflight(True)
+
+
 def test_gate_counts_after_near_pair_then_missing_frames():
     controller = MissionController(config())
-    controller.started_at = 0
+    ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     detections = [Detection("bg", 0.9, 180, 100, 30, 80), Detection("br", 0.9, 300, 100, 30, 80)]
     controller.step(detections, frame, now=1)
@@ -38,7 +43,7 @@ def test_gate_counts_after_near_pair_then_missing_frames():
 
 def test_invalid_gate_order_is_not_counted():
     controller = MissionController(config())
-    controller.started_at = 0
+    ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     reversed_pair = [Detection("bg", 0.9, 300, 100, 30, 80), Detection("br", 0.9, 180, 100, 30, 80)]
     decision = controller.step(reversed_pair, frame, now=1)
@@ -90,7 +95,7 @@ def test_kalman_prediction_cannot_trigger_finish_contact():
 
 def test_gate_pair_selects_closest_ordered_pair():
     controller = MissionController(config())
-    controller.started_at = 0
+    ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     far_green = Detection("bg", 0.9, 40, 40, 30, 40)
     far_red = Detection("br", 0.9, 440, 40, 30, 40)
@@ -155,14 +160,15 @@ def test_arc_enters_bounded_search_then_times_out():
 
 def test_state_transitions_are_recorded_with_reason():
     controller = MissionController(config())
-    controller.start(now=0)
+    ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     pair = [Detection("bg", 0.9, 180, 100, 30, 80), Detection("br", 0.9, 300, 100, 30, 80)]
     controller.step(pair, frame, now=1)
     controller.step([], frame, now=2)
     controller.step([], frame, now=2.1)
     assert controller.transitions
-    transition = controller.transitions[0]
+    transition = next(item for item in controller.transitions
+                      if item.current == MissionState.S2_APPROACH_BK)
     assert transition.previous == MissionState.S1_GATES
     assert transition.current == MissionState.S2_APPROACH_BK
     assert "cleared" in transition.reason
@@ -192,10 +198,27 @@ def test_start_resets_run_scoped_mission_state():
     controller.state = MissionState.S3_APPROACH_BE
     controller.black_heading = 42.0
     controller.start(now=0)
-    assert controller.state == MissionState.S1_GATES
+    assert controller.state == MissionState.PREFLIGHT
     assert controller.gates_passed == 0
     assert controller.photo_taken is False
     assert controller.black_heading is None
+    controller.mark_preflight(True)
+    decision = controller.step([], np.zeros((10, 10, 3), dtype=np.uint8), now=1)
+    assert decision.state == MissionState.S1_GATES
+
+
+def test_failed_preflight_aborts_before_processing_mission():
+    controller = MissionController(config())
+    controller.start(now=0)
+    controller.mark_preflight(False, "GPS unavailable")
+    decision = controller.step(
+        [Detection("bg", 0.9, 180, 100, 30, 80)],
+        np.zeros((511, 511, 3), dtype=np.uint8),
+        now=1,
+    )
+    assert decision.state == MissionState.ABORT
+    assert decision.stop is True
+    assert controller.gates_passed == 0
 
 def test_tracker_preserves_multiple_gate_pairs_for_mission_selection():
     from usv.tracking import ObjectTracker
@@ -208,13 +231,13 @@ def test_tracker_preserves_multiple_gate_pairs_for_mission_selection():
     near_red = Detection("br", 0.9, 260, 200, 60, 80)
     tracked = tracker.update([far_green, far_red, near_green, near_red])
     controller = MissionController(config())
-    controller.started_at = 0
+    ready(controller)
     decision = controller.step(tracked, frame, now=1)
     assert decision.target_x == (near_green.center_x + near_red.center_x) / 2
 
 def test_gate_pair_prefers_coherent_pair_over_cross_gate_area():
     controller = MissionController(config())
-    controller.started_at = 0
+    ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     cross_green = Detection("bg", 0.9, 60, 10, 60, 100)
     cross_red = Detection("br", 0.9, 300, 300, 60, 100)
@@ -236,7 +259,7 @@ def test_done_is_terminal_and_does_not_flip_to_timeout():
 
 def test_gate_pair_off_center_uses_nearer_single_buoy_anchor():
     controller = MissionController(config())
-    controller.started_at = 0
+    ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     green = Detection("bg", 0.9, 330, 200, 40, 60)
     red = Detection("br", 0.9, 400, 200, 50, 70)
@@ -246,8 +269,8 @@ def test_gate_pair_off_center_uses_nearer_single_buoy_anchor():
 
 def test_gate_clear_waits_for_gps_displacement_when_available():
     controller = MissionController(config())
+    ready(controller)
     controller.config["gate_min_distance_m"] = 1.0
-    controller.started_at = 0
     controller.gate_was_near = True
     controller.gate_missing_frames = 1
     controller.last_gate_position = (0.0, 0.0)
@@ -257,5 +280,3 @@ def test_gate_clear_waits_for_gps_displacement_when_available():
     assert "suspicious" in decision.reason
     controller.step([], frame, now=10.1, gps_position=(0.0001, 0.0))
     assert controller.gates_passed == 1
-
-

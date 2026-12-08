@@ -61,7 +61,8 @@ def test_detection_distances_preserve_order_and_allow_missing():
 
 def test_metric_distance_can_mark_gate_near_without_large_box():
     controller = MissionController(mission_config())
-    controller.started_at = 0
+    controller.start(now=0)
+    controller.mark_preflight(True)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     detections = [Detection("bg", 0.9, 180, 100, 30, 100),
                   Detection("br", 0.9, 300, 100, 30, 100)]

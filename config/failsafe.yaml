@@ -22,6 +22,8 @@ search_s: 5.0
 return_s: 8.0
 search_sweep_period_s: 1.0
 search_sweep_fraction: 0.20
+# Jangan bergerak bila target tahap misi tidak muncul dalam batas waktu ini.
+initial_target_timeout_s: 8.0
 obstacle_avoid_s: 2.0
 obstacle_avoid_fraction: 0.50
 save_video: false

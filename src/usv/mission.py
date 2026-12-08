@@ -14,8 +14,10 @@ class MissionController:
         self.config = config["mission"]
         self.camera = config.get("camera", {})
         self.safety = config["safety"]
-        self.state = MissionState.S1_GATES
+        self.state = MissionState.PREFLIGHT
         self.started_at = self.state_started_at = time.monotonic()
+        self.preflight_ok = False
+        self.preflight_reason = ""
         self.gates_passed = 0
         self.gate_was_near = False
         self.gate_missing_frames = 0
@@ -34,7 +36,9 @@ class MissionController:
 
     def start(self, now: float | None = None) -> None:
         self.started_at = self.state_started_at = time.monotonic() if now is None else now
-        self.state = MissionState.S1_GATES
+        self.state = MissionState.PREFLIGHT
+        self.preflight_ok = False
+        self.preflight_reason = ""
         self.transitions.clear()
         self.gates_passed = 0
         self.gate_was_near = False
@@ -162,6 +166,14 @@ class MissionController:
         moved = distance_m(*self.last_gate_position, *position)
         return moved >= minimum, moved
 
+    def mark_preflight(self, ok: bool, reason: str = "") -> None:
+        """Tandai hasil pemeriksaan pra-terbang (dipanggil oleh main.py)."""
+        self.preflight_ok = ok
+        self.preflight_reason = reason
+        if not ok:
+            self._transition(MissionState.ABORT, time.monotonic(),
+                             f"preflight gagal: {reason}")
+
     def _distance_to(self, detection: Detection | None, frame: np.ndarray) -> float | None:
         return detection_distance_m(detection, frame.shape[1], self.camera, self.config)
 
@@ -177,10 +189,17 @@ class MissionController:
              position: tuple[float, float] | None = None,
              gps_position: tuple[float, float] | None = None) -> MissionDecision:
         now = time.monotonic() if now is None else now
-        if self.state in (MissionState.DONE, MissionState.SAFE_STOP):
+        if self.state in (MissionState.DONE, MissionState.SAFE_STOP, MissionState.ABORT):
             return MissionDecision(self.state, None, None, 0, stop=True, reason=self.state.value)
         if now - self.started_at > self.safety["max_mission_s"]:
             return self.safe_stop("mission timeout", now)
+        if self.state == MissionState.PREFLIGHT:
+            if not self.preflight_ok:
+                return MissionDecision(
+                    self.state, None, None, 0.0,
+                    reason=f"preflight: waiting ({self.preflight_reason})",
+                )
+            self._transition(MissionState.S1_GATES, now, "preflight lulus; mulai misi")
         width, height = frame.shape[1], frame.shape[0]
         black, blue, square = (self._largest(detections, label) for label in ("bk", "be", "sy"))
 

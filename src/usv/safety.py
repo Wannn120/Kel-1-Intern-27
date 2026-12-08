@@ -37,6 +37,8 @@ class SafetyMonitor:
         self.last_visual_gps: tuple[float, float] | None = None
         self.last_target_x: float | None = None
         self.last_heading: float | None = None
+        self.last_visual_context: tuple[MissionState, str] | None = None
+        self.target_wait_started_at: float | None = None
         self.dead_reckoning = DeadReckoner()
         self.stall_started_at: float | None = None
         self.reverse_started_at: float | None = None
@@ -251,13 +253,29 @@ class SafetyMonitor:
         expected = decision.target_label
         if decision.state in (MissionState.S2_PASS_BK, MissionState.S2_ARC_TO_BE, MissionState.SEARCH,
                               MissionState.S3_CONTACT_STOP, MissionState.DONE, MissionState.SAFE_STOP):
+            self.last_visual_context = None
+            self.target_wait_started_at = None
+            self.last_visual_at = None
+            self.last_visual_gps = None
+            self.last_target_x = None
+            self.last_heading = None
             return RecoveryAction(reason="recovery not required in this state")
+        context = (decision.state, expected or "")
+        if context != self.last_visual_context:
+            self.last_visual_context = context
+            self.target_wait_started_at = now
+            self.last_visual_at = None
+            self.last_visual_gps = None
+            self.last_target_x = None
+            self.last_heading = telemetry.heading_deg
         visible = decision.target_x is not None and any(
-            item.label in (("bg", "br") if expected == "gate" else (expected,))
+            not item.tracked
+            and item.label in (("bg", "br") if expected == "gate" else (expected,))
             for item in fresh_detections
         ) if expected else False
         if visible:
             self.last_visual_at = now
+            self.target_wait_started_at = None
             self.last_target_x = decision.target_x
             if telemetry.heading_deg is not None:
                 self.last_heading = telemetry.heading_deg
@@ -265,6 +283,11 @@ class SafetyMonitor:
                 self.last_visual_gps = (telemetry.latitude, telemetry.longitude)
             return RecoveryAction(reason="visual target visible")
         if self.last_visual_at is None:
+            wait_started = self.target_wait_started_at if self.target_wait_started_at is not None else now
+            timeout = self.config.get("initial_target_timeout_s", 8.0)
+            if now - wait_started >= timeout:
+                return RecoveryAction(stop=True, level=5,
+                                      reason=f"no visual target in {decision.state.value} for {timeout:.1f}s")
             return RecoveryAction(stop=True, reason="no initial visual target")
 
         lost_s = now - self.last_visual_at

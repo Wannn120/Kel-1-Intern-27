@@ -3,6 +3,8 @@ from enum import Enum
 
 
 class MissionState(str, Enum):
+    PREFLIGHT = "PREFLIGHT"
+    ABORT = "ABORT"
     S1_GATES = "S1_GATES"
     S2_APPROACH_BK = "S2_APPROACH_BK"
     S2_PASS_BK = "S2_PASS_BK"

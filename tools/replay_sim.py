@@ -57,6 +57,7 @@ def main() -> int:
     mission, controller = MissionController(config), AdaptiveController(config)
     tracker = ObjectTracker(config["mission"]["gate_missing_frames"])
     mission.start(0.0)
+    mission.mark_preflight(True, "offline video replay")
     states, detections_by_class = Counter(), Counter()
     total_frames = 0
     inference_seconds = 0.0

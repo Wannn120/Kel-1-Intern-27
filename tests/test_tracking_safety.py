@@ -36,6 +36,7 @@ def test_recovery_progresses_from_search_to_gps_return_and_stop():
     monitor.home = (0.0, 0.0)
     monitor.last_visual_at = 1.0
     monitor.last_target_x = 200.0
+    monitor.last_visual_context = (MissionState.S1_GATES, "gate")
     decision = MissionDecision(MissionState.S1_GATES, 200, "gate", 1)
     telemetry = VehicleTelemetry(heartbeat_ok=True, latitude=0.001, longitude=0.0,
                                  heading_deg=0.0, timestamp=4.0, gps_fix_type=3,
@@ -46,6 +47,56 @@ def test_recovery_progresses_from_search_to_gps_return_and_stop():
     assert search.level == 3 and search.target_x is not None
     assert returning.level == 4 and returning.target_x is not None
     assert stopped.level == 5 and stopped.stop
+
+
+def test_recovery_resets_target_context_when_mission_stage_changes():
+    monitor = SafetyMonitor(safety_config())
+    telemetry = VehicleTelemetry(heading_deg=90.0)
+    gate = MissionDecision(MissionState.S1_GATES, 200, "gate", 1)
+    monitor.recover(gate, [Detection("bg", 0.9, 180, 100, 30, 80)],
+                    telemetry, now=1.0, frame_width=511)
+
+    black_buoy = MissionDecision(MissionState.S2_APPROACH_BK, None, "bk", 0)
+    waiting = monitor.recover(black_buoy, [], telemetry, now=1.1, frame_width=511)
+    assert waiting.stop is True
+    assert waiting.level == 0
+    assert waiting.reason == "no initial visual target"
+
+    timed_out = monitor.recover(black_buoy, [], telemetry, now=10.0, frame_width=511)
+    assert timed_out.stop is True
+    assert timed_out.level == 5
+    assert "S2_APPROACH_BK" in timed_out.reason
+
+
+def test_tracked_prediction_does_not_restart_initial_target_timeout():
+    config = safety_config()
+    config["safety"]["initial_target_timeout_s"] = 2.0
+    monitor = SafetyMonitor(config)
+    decision = MissionDecision(MissionState.S1_GATES, 200, "gate", 1)
+    predicted = Detection("bg", 0.4, 180, 100, 30, 80, tracked=True)
+
+    waiting = monitor.recover(decision, [predicted], VehicleTelemetry(),
+                              now=1.0, frame_width=511)
+    assert waiting.reason == "no initial visual target"
+    timed_out = monitor.recover(decision, [predicted], VehicleTelemetry(),
+                                now=3.1, frame_width=511)
+    assert timed_out.stop is True
+    assert timed_out.level == 5
+
+
+def test_fresh_target_resumes_recovery_tracking_after_initial_wait():
+    monitor = SafetyMonitor(safety_config())
+    decision = MissionDecision(MissionState.S1_GATES, 200, "gate", 1)
+    telemetry = VehicleTelemetry(heading_deg=90.0)
+    monitor.recover(decision, [], telemetry, now=1.0, frame_width=511)
+    visible = monitor.recover(
+        decision, [Detection("bg", 0.9, 180, 100, 30, 80)],
+        telemetry, now=2.0, frame_width=511,
+    )
+    lost = monitor.recover(decision, [], telemetry, now=2.6, frame_width=511)
+    assert visible.reason == "visual target visible"
+    assert lost.level == 2
+    assert lost.reason.startswith("level 2")
 
 
 def test_preflight_checks_gps_and_battery_and_geofence():
@@ -209,6 +260,7 @@ def test_recovery_coast_is_level_one_and_keeps_last_target():
     monitor = SafetyMonitor(safety_config())
     monitor.last_visual_at = 1.0
     monitor.last_target_x = 200.0
+    monitor.last_visual_context = (MissionState.S1_GATES, "gate")
     decision = MissionDecision(MissionState.S1_GATES, 200, "gate", 1)
     telemetry = VehicleTelemetry(heartbeat_ok=True, timestamp=1.2)
     action = monitor.recover(decision, [], telemetry, now=1.2, frame_width=511)
@@ -223,6 +275,7 @@ def test_gps_return_prefers_last_visual_fix_over_home():
     monitor.last_visual_at = 1.0
     monitor.last_target_x = 200.0
     monitor.last_visual_gps = (0.002, 0.002)
+    monitor.last_visual_context = (MissionState.S1_GATES, "gate")
     decision = MissionDecision(MissionState.S1_GATES, 200, "gate", 1)
     telemetry = VehicleTelemetry(heartbeat_ok=True, latitude=0.001, longitude=0.0,
                                  heading_deg=0.0, timestamp=7.0, gps_fix_type=3,
@@ -290,6 +343,7 @@ def test_recovery_sweep_starts_toward_last_seen_side():
     monitor.home = (0.0, 0.0)
     monitor.last_visual_at = 0.0
     monitor.last_target_x = 100.0
+    monitor.last_visual_context = (MissionState.S1_GATES, "gate")
     decision = MissionDecision(MissionState.S1_GATES, 100, "gate", 1)
     telemetry = VehicleTelemetry(heartbeat_ok=True, latitude=0.001, longitude=0.0,
                                  heading_deg=0.0, timestamp=2.1)
@@ -327,5 +381,3 @@ def test_dead_reckoning_estimates_motion_when_gps_is_lost():
     position = reckoner.update(restored, now=2.0, gps_fresh=True)
     assert not reckoner.active
     assert position == (0.0, 0.0)
-
-

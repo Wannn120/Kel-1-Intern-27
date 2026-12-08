@@ -135,10 +135,12 @@ def main() -> int:
             link = MavlinkLink(config["mavlink"])
         except Exception:
             camera_stream.close()
+            mission.mark_preflight(False, "MAVLink tidak dapat dibuka")
             raise
         if args.sitl and (link.autopilot_id != 3 or link.vehicle_type_id not in (10, 11)):
             link.close()
             camera_stream.close()
+            mission.mark_preflight(False, "SITL bukan ArduPilot Rover/Boat")
             raise RuntimeError("SITL endpoint is not reporting an ArduPilot Rover/Boat heartbeat")
         deadline = time.monotonic() + config["safety"]["preflight_timeout_s"]
         while True:
@@ -150,6 +152,7 @@ def main() -> int:
                 link.send_rc(config["control"]["steering_pwm_center"], config["control"]["throttle_pwm_stop"])
                 link.close()
                 camera_stream.close()
+                mission.mark_preflight(False, "; ".join(failures))
                 raise RuntimeError("Preflight gagal: " + "; ".join(failures))
             time.sleep(0.1)
         if not args.start and config["safety"]["require_operator_start"]:
@@ -161,6 +164,7 @@ def main() -> int:
                               config["control"]["steering_pwm_center"],
                               config["control"]["throttle_pwm_stop"])
     mission.start()
+    mission.mark_preflight(True, "")
 
     log_dir = PROJECT_ROOT / config["safety"]["log_directory"]
     log_dir.mkdir(parents=True, exist_ok=True)

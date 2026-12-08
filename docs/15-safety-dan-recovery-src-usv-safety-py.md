@@ -23,13 +23,20 @@ Dataclass: `RecoveryAction(target_x, speed_hint, stop, level, reason)` dan
   SAFE_STOP bila tetap terpusat > `obstacle_avoid_s`.
 - `recover(decision, fresh, telemetry, now, frame_width)` — recovery ladder:
 
+  - Konteks target direset saat state atau target misi berubah; target gate
+    sebelumnya tidak dapat dipakai untuk mencari buoy berikutnya.
+  - Hanya deteksi aktual (bukan prediksi tracker) yang memperbarui waktu target
+    terakhir terlihat.
+  - Jika target stage baru tidak pernah terlihat selama
+    `initial_target_timeout_s` (default 8 detik), sistem melakukan SAFE_STOP.
+
 | Level | Waktu sejak visual terakhir | Aksi |
 | --- | --- | --- |
 | 1 | ≤ `coast_s` | coasting target terakhir, throttle 0.35 |
 | 2 | ≤ `hold_s` | heading hold (atau tahan bearing terakhir bila tanpa kompas) |
 | 3 | ≤ `search_s` | sweep terbatas dari sisi terakhir terlihat |
 | 4 | ≤ `return_s` | arahkan ke GPS visual terakhir / home via bearing + heading |
-| 5 | > `return_s` | SAFE_STOP |
+| 5 | > `return_s`, atau target tahap tidak muncul sebelum timeout awal | SAFE_STOP |
 
 Recovery dilewati pada `S2_PASS_BK`, `S2_ARC_TO_BE`, `SEARCH`, `S3_CONTACT_STOP`,
 `DONE`, `SAFE_STOP` (state ini punya manuver terbatas sendiri).

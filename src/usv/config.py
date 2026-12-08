@@ -92,6 +92,8 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         raise ValueError("safety.max_hdop must be non-negative; zero disables the HDOP gate")
     if safety.get("gps_loss_timeout_s", 10.0) <= 0:
         raise ValueError("safety.gps_loss_timeout_s must be positive")
+    if safety.get("initial_target_timeout_s", 8.0) <= 0:
+        raise ValueError("safety.initial_target_timeout_s must be positive")
     if not isinstance(config["mission"].get("gate_pair_straddle_center", True), bool):
         raise ValueError("mission.gate_pair_straddle_center must be true or false")
     if not 0 <= config["hsv"]["roi_top_ratio"] < 1:
