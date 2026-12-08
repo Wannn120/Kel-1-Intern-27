@@ -64,9 +64,9 @@ mavlink:
   operator_override_channel: null
   operator_override_pwm: 1800
 control:
-  frame_width: 511
-  frame_height: 511
-  center_x: 255.5
+  frame_width: 512
+  frame_height: 512
+  center_x: 256
   zone_left_x: 230
   zone_center_x: 256
   zone_right_x: 280
