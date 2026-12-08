@@ -1,0 +1,177 @@
+import threading
+import time
+
+from pymavlink import mavutil
+
+from usv.hardware import MavlinkLink, TelemetryHistory, wait_autopilot_heartbeat
+
+
+class FakeMav:
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.commands = []
+
+    def rc_channels_override_send(self, system, component, *channels):
+        with self.condition:
+            self.commands.append(channels)
+            self.condition.notify_all()
+
+    def wait_for(self, predicate, timeout=1.0):
+        with self.condition:
+            return self.condition.wait_for(lambda: any(predicate(item) for item in self.commands), timeout)
+
+
+class FakeConnection:
+    target_system = 1
+    target_component = 1
+
+    def __init__(self):
+        self.mav = FakeMav()
+
+    def recv_match(self, **_kwargs):
+        return None
+
+    def close(self):
+        pass
+
+
+class HeartbeatSequence:
+    def __init__(self, messages):
+        self.messages = iter(messages)
+
+    def recv_match(self, **_kwargs):
+        return next(self.messages, None)
+
+
+class Heartbeat:
+    def __init__(self, vehicle_type, autopilot, system, component=1):
+        self.type = vehicle_type
+        self.autopilot = autopilot
+        self.system = system
+        self.component = component
+        self.custom_mode = 0
+
+    def get_type(self):
+        return "HEARTBEAT"
+
+    def get_srcSystem(self):
+        return self.system
+
+    def get_srcComponent(self):
+        return self.component
+
+
+def make_link(connection):
+    link = MavlinkLink.__new__(MavlinkLink)
+    link.connection = connection
+    link._candidates = []
+    link._probe_timeout = 0.1
+    link._rate_hz = None
+    link.last_heartbeat = time.monotonic()
+    link.heartbeat_timeout = 1.0
+    link.autopilot_id = 3
+    link.vehicle_type_id = 10
+    link.custom_mode = 0
+    link.firmware_version = None
+    link.rc_channels = ()
+    link.servo_outputs = ()
+    link.steering_channel, link.throttle_channel = 1, 3
+    link.gps_fix_type = 0
+    link.hdop = None
+    link.latitude = link.longitude = None
+    link.heading_deg = link.speed_mps = None
+    link.battery_remaining_pct = None
+    link.last_gps_update = link.last_battery_update = 0.0
+    link.operator_override_channel = None
+    link.operator_override_pwm = 1800
+    link.manual_override_active = False
+    link._telemetry_lock = threading.Lock()
+    link._command_lock = threading.Lock()
+    link._command = None
+    link._command_time = 0.0
+    link._service_stop = threading.Event()
+    link._service_thread = None
+    link._service_error = None
+    link._neutral = (1500, 1500)
+    link._command_timeout = 0.3
+    link._released = False
+    link.history = TelemetryHistory()
+    return link
+
+
+def test_heartbeat_probe_ignores_mission_planner_gcs_heartbeat():
+    gcs = Heartbeat(mavutil.mavlink.MAV_TYPE_GCS, mavutil.mavlink.MAV_AUTOPILOT_INVALID, 255)
+    rover = Heartbeat(mavutil.mavlink.MAV_TYPE_GROUND_ROVER, 3, 1)
+    assert wait_autopilot_heartbeat(HeartbeatSequence([gcs, rover]), 0.1) is rover
+
+
+def test_runtime_reader_ignores_gcs_heartbeat():
+    gcs = Heartbeat(mavutil.mavlink.MAV_TYPE_GCS, mavutil.mavlink.MAV_AUTOPILOT_INVALID, 255)
+    link = make_link(HeartbeatSequence([gcs]))
+    link.last_heartbeat = 123.0
+    link.autopilot_id = 3
+    link.vehicle_type_id = mavutil.mavlink.MAV_TYPE_GROUND_ROVER
+    link._read_messages()
+    assert link.last_heartbeat == 123.0
+    assert link.autopilot_id == 3
+
+
+def test_background_service_repeats_commands_and_neutralizes_stale_output():
+    link = make_link(FakeConnection())
+    try:
+        link.start_background(50, 0.3, 1500, 1500)
+        link.send_rc(1600, 1550)
+        active = (1600, 0, 1550, 0, 0, 0, 0, 0)
+        neutral = (1500, 0, 1500, 0, 0, 0, 0, 0)
+        assert link.connection.mav.wait_for(lambda command: command == active)
+        assert link.connection.mav.wait_for(lambda command: command == neutral)
+    finally:
+        link.close()
+    assert link.connection is None
+
+
+def test_manual_override_releases_rc_and_ignores_later_commands():
+    link = make_link(FakeConnection())
+    try:
+        link.start_background(50, 0.3, 1500, 1500)
+        link.send_rc(1600, 1550)
+        link.hand_over_control()
+        release = (0, 0, 0, 0, 0, 0, 0, 0)
+        assert link.connection.mav.wait_for(lambda command: command == release)
+        # After handover the companion must not keep overriding the pilot.
+        link.send_rc(1600, 1550)
+        assert link._released is True
+        assert link._service_thread is None
+    finally:
+        link.close()
+
+
+def test_reconnect_replaces_dead_connection(monkeypatch):
+    import usv.hardware as hardware
+
+    old = FakeConnection()
+    new = FakeConnection()
+    link = make_link(old)
+    link._candidates = [type("Candidate", (), {
+        "connection": "fake", "baud": 0, "description": "fake",
+    })()]
+    heartbeat = Heartbeat(mavutil.mavlink.MAV_TYPE_GROUND_ROVER, 3, 1)
+    monkeypatch.setattr(hardware.mavutil, "mavlink_connection", lambda *args, **kwargs: new)
+    monkeypatch.setattr(hardware, "wait_autopilot_heartbeat", lambda *args, **kwargs: heartbeat)
+    assert link.reconnect() is True
+    assert link.connection is new
+    assert link.autopilot_id == 3
+
+
+def test_telemetry_history_returns_closest_sample_within_tolerance():
+    from usv.types import VehicleTelemetry
+
+    history = TelemetryHistory(max_samples=3, tolerance_s=0.2)
+    history.append(VehicleTelemetry(timestamp=1.0))
+    history.append(VehicleTelemetry(timestamp=2.0))
+    assert history.at(1.05).timestamp == 1.0
+    assert history.at(1.95).timestamp == 2.0
+    assert history.at(1.5) is None
+    history.clear()
+    assert len(history) == 0
+

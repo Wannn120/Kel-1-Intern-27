@@ -1,0 +1,25 @@
+# Contoh unit systemd untuk Intel NUC. Salin ke /etc/systemd/system/usv.service,
+# sesuaikan User/WorkingDirectory/ExecStart, lalu:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now usv
+#
+# Default ExecStart berjalan headless tanpa aktuator (mode default aman).
+# Untuk pengujian air, tambahkan --enable-actuators secara eksplisit setelah
+# mavlink.mapping_confirmed diverifikasi. Layanan tidak pernah ARM otomatis.
+# --start melewati prompt interaktif yang tidak tersedia di systemd.
+[Unit]
+Description=USV vision mission runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=usv
+WorkingDirectory=/opt/usv
+Environment=PYTHONPATH=src
+ExecStart=/opt/usv/.venv/bin/python -m usv.main --start --no-display
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,2 @@
+elapsed_s,from_state,to_state,reason
+6.973,S1_GATES,SAFE_STOP,level 5: target lost beyond recovery window

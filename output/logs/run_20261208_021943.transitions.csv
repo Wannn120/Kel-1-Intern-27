@@ -1,0 +1,2 @@
+elapsed_s,from_state,to_state,reason
+1.521,S1_GATES,SAFE_STOP,camera frame timeout/read failed

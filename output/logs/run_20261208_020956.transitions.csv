@@ -1,0 +1,2 @@
+elapsed_s,from_state,to_state,reason
+0.677,S1_GATES,SAFE_STOP,level 2: heading unavailable

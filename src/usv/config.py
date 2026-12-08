@@ -1,0 +1,157 @@
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"
+
+
+def apply_sitl_profile(config: dict[str, Any]) -> None:
+    config["mavlink"]["connection"] = "tcp:127.0.0.1:5762"
+    config["mavlink"]["mapping_confirmed"] = True
+
+
+def _deep_merge(base: dict, override: dict) -> None:
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            _deep_merge(base[key], value)
+        else:
+            base[key] = value
+
+
+def _apply_overlay(config: dict[str, Any], path: Path, section: str) -> None:
+    """Merge an optional section file such as hsv_ranges.yaml or failsafe.yaml.
+
+    The file may contain either a bare mapping for the section or a mapping
+    wrapped with the section name. Missing files are ignored so a single-file
+    configuration remains valid.
+    """
+    if not path.is_file():
+        return
+    with path.open("r", encoding="utf-8") as overlay_file:
+        overlay = yaml.safe_load(overlay_file)
+    if overlay is None:
+        return
+    if not isinstance(overlay, dict):
+        raise ValueError(f"Configuration overlay must be a mapping: {path}")
+    payload = overlay[section] if isinstance(overlay.get(section), dict) else overlay
+    _deep_merge(config.setdefault(section, {}), payload)
+
+
+def load_config(path: str | Path | None = None) -> dict[str, Any]:
+    config_path = Path(path) if path else DEFAULT_CONFIG
+    if not config_path.is_absolute():
+        config_path = PROJECT_ROOT / config_path
+    with config_path.open("r", encoding="utf-8") as config_file:
+        config = yaml.safe_load(config_file)
+    if not isinstance(config, dict):
+        raise ValueError(f"Configuration root must be a mapping: {config_path}")
+    _apply_overlay(config, config_path.parent / "hsv_ranges.yaml", "hsv")
+    _apply_overlay(config, config_path.parent / "failsafe.yaml", "safety")
+    required = ("camera", "model", "perception", "hsv", "mavlink", "control", "mission", "speed", "safety")
+    missing = [section for section in required if section not in config]
+    if missing:
+        raise ValueError(f"Missing configuration sections: {', '.join(missing)}")
+    if config["perception"]["backend"] not in ("openvino", "hsv"):
+        raise ValueError("perception.backend must be 'openvino' or 'hsv'")
+    if not isinstance(config["mavlink"]["mapping_confirmed"], bool):
+        raise ValueError("mavlink.mapping_confirmed must be true or false")
+    control = config["control"]
+    if control["throttle_pwm_min"] > control["throttle_pwm_max"]:
+        raise ValueError("throttle_pwm_min must not exceed throttle_pwm_max")
+    if not control["throttle_pwm_min"] <= control["throttle_pwm_stop"] <= control["throttle_pwm_max"]:
+        raise ValueError("throttle_pwm_stop must be inside the throttle range")
+    if not control["zone_left_x"] < control["zone_center_x"] < control["zone_right_x"]:
+        raise ValueError("control zone thresholds must satisfy left < center < right")
+    if not 0 < config["model"]["confidence"] <= 1:
+        raise ValueError("model.confidence must be in (0, 1]")
+    for channel in (config["mavlink"]["steering_channel"], config["mavlink"]["throttle_channel"]):
+        if not 1 <= channel <= 8:
+            raise ValueError("RC override channel numbers must be between 1 and 8")
+    override_channel = config["mavlink"]["operator_override_channel"]
+    if override_channel is not None:
+        if not 1 <= override_channel <= 18:
+            raise ValueError("operator_override_channel must be between 1 and 18")
+        if override_channel in (config["mavlink"]["steering_channel"], config["mavlink"]["throttle_channel"]):
+            raise ValueError("operator override must use a separate RC channel")
+    speed = config["speed"]
+    if speed["minimum_pwm"] < control["throttle_pwm_min"] or speed["maximum_pwm"] > control["throttle_pwm_max"]:
+        raise ValueError("speed PWM envelope must fit inside the actuator throttle limits")
+    if not speed["minimum_pwm"] <= speed["finish_push_pwm"] <= speed["maximum_pwm"]:
+        raise ValueError("finish_push_pwm must fit inside the speed envelope")
+    safety = config["safety"]
+    if not 0 <= safety["minimum_battery_pct"] <= 100:
+        raise ValueError("minimum_battery_pct must be between 0 and 100")
+    if not safety["coast_s"] < safety["hold_s"] < safety["search_s"] < safety["return_s"]:
+        raise ValueError("recovery time thresholds must increase: coast < hold < search < return")
+    if safety["frame_timeout_s"] <= 0 or safety["stall_timeout_s"] <= 0:
+        raise ValueError("frame and stall timeouts must be positive")
+    if safety["max_hdop"] < 0:
+        raise ValueError("safety.max_hdop must be non-negative; zero disables the HDOP gate")
+    if safety.get("gps_loss_timeout_s", 10.0) <= 0:
+        raise ValueError("safety.gps_loss_timeout_s must be positive")
+    if not isinstance(config["mission"].get("gate_pair_straddle_center", True), bool):
+        raise ValueError("mission.gate_pair_straddle_center must be true or false")
+    if not 0 <= config["hsv"]["roi_top_ratio"] < 1:
+        raise ValueError("hsv.roi_top_ratio must be in [0, 1)")
+    if not 0 < config["hsv"]["maximum_area_ratio"] <= 1:
+        raise ValueError("hsv.maximum_area_ratio must be in (0, 1]")
+    if not 0 <= config["hsv"].get("bright_v", 245) <= 255:
+        raise ValueError("hsv.bright_v must be between 0 and 255")
+    if not 0 <= config["hsv"].get("max_mean_v", 0) <= 255:
+        raise ValueError("hsv.max_mean_v must be between 0 and 255")
+    if not 0 <= config["hsv"].get("max_bright_fraction", 0) <= 1:
+        raise ValueError("hsv.max_bright_fraction must be between 0 and 1")
+    if config["hsv"].get("max_rejected_s", 3.0) <= 0:
+        raise ValueError("hsv.max_rejected_s must be positive")
+    if config["mission"].get("gate_min_distance_m", 0.0) < 0:
+        raise ValueError("mission.gate_min_distance_m must be non-negative")
+    if config["mission"].get("black_pass_distance_m", 0.0) < 0:
+        raise ValueError("mission.black_pass_distance_m must be non-negative")
+    exposure = config["camera"].get("exposure")
+    if exposure is not None and not isinstance(exposure, (int, float)):
+        raise ValueError("camera.exposure must be a number or null")
+    if not 0 < config["camera"].get("horizontal_fov_deg", 60.0) < 180:
+        raise ValueError("camera.horizontal_fov_deg must be in (0, 180)")
+    focal = config["camera"].get("focal_length_px")
+    if focal is not None and focal <= 0:
+        raise ValueError("camera.focal_length_px must be positive or null")
+    if config["camera"].get("focal_reference_width", 640) <= 0:
+        raise ValueError("camera.focal_reference_width must be positive")
+    if config["mavlink"].get("telemetry_history_size", 120) < 2:
+        raise ValueError("mavlink.telemetry_history_size must be at least 2")
+    if config["mavlink"].get("telemetry_sync_tolerance_s", 0.25) < 0:
+        raise ValueError("mavlink.telemetry_sync_tolerance_s must be non-negative")
+    if not isinstance(config["mission"].get("use_metric_distance", False), bool):
+        raise ValueError("mission.use_metric_distance must be true or false")
+    for key in ("gate_near_distance_m", "black_near_distance_m", "finish_contact_distance_m"):
+        if config["mission"].get(key, 0.0) < 0:
+            raise ValueError(f"mission.{key} must be non-negative")
+    heights = config["mission"].get("buoy_real_height_m", {})
+    if not isinstance(heights, dict) or any(float(value) <= 0 for value in heights.values()):
+        raise ValueError("mission.buoy_real_height_m values must be positive")
+    if config["mission"].get("buoy_default_height_m", 0.45) <= 0:
+        raise ValueError("mission.buoy_default_height_m must be positive")
+    if config["control"].get("metric_slowdown_start_m", 0.0) < 0:
+        raise ValueError("control.metric_slowdown_start_m must be non-negative")
+    if config["speed"].get("metric_near_slowdown", 0.0) < 0:
+        raise ValueError("speed.metric_near_slowdown must be non-negative")
+    if config["control"].get("reverse_enabled", False):
+        if not 1000 <= config["control"].get("reverse_pwm", 1450) < control["throttle_pwm_stop"]:
+            raise ValueError("control.reverse_pwm must be below throttle_pwm_stop and at least 1000")
+        if config["control"].get("reverse_pulse_s", 1.0) <= 0:
+            raise ValueError("control.reverse_pulse_s must be positive")
+        if config["control"].get("reverse_attempts", 1) < 1:
+            raise ValueError("control.reverse_attempts must be at least 1")
+    for label in ("be", "bg", "bk", "br", "sy"):
+        if label not in config["hsv"]["ranges"] or not config["hsv"]["ranges"][label]:
+            raise ValueError(f"hsv.ranges.{label} must contain at least one HSV range")
+        for value_range in config["hsv"]["ranges"][label]:
+            lower, upper = value_range["lower"], value_range["upper"]
+            if len(lower) != 3 or len(upper) != 3 or any(low > high for low, high in zip(lower, upper)):
+                raise ValueError(f"invalid HSV range for {label}")
+            if lower[0] < 0 or upper[0] > 179 or lower[1] < 0 or upper[1] > 255 or lower[2] < 0 or upper[2] > 255:
+                raise ValueError(f"HSV range for {label} is outside OpenCV HSV bounds")
+    return config

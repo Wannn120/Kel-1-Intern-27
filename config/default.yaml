@@ -1,0 +1,158 @@
+camera:
+  index: auto
+  width: 640
+  height: 480
+  fps: 30
+  # Coba buka ulang kamera bila capture berhenti menghasilkan frame.
+  reconnect_attempts: 3
+  reconnect_delay_s: 0.5
+  # Set nilai manual (mis. -6) bila kamera mendukung; null = biarkan auto.
+  exposure: null
+  # Kalibrasi jarak monokular: FOV horizontal kamera, atau focal length piksel
+  # yang diukur pada focal_reference_width. Salah satu sumber dipakai.
+  horizontal_fov_deg: 62.0
+  focal_length_px: null
+  focal_reference_width: 640
+model:
+  xml: best_int8_openvino_model/best.xml
+  confidence: 0.35
+  nms_iou: 0.45
+  input_size: 512
+perception:
+  backend: openvino
+hsv:
+  roi_top_ratio: 0.0
+  blur_kernel: 5
+  morphology_kernel: 5
+  minimum_area: 120
+  maximum_area_ratio: 0.60
+  # Tolak frame yang terlalu silau sebelum deteksi dipakai.
+  bright_v: 245
+  max_mean_v: 245
+  max_bright_fraction: 0.85
+  # Berapa lama frame silau boleh diabaikan sebelum SAFE_STOP.
+  max_rejected_s: 3.0
+  clahe:
+    enabled: false
+    clip_limit: 2.0
+    tile_grid_size: [8, 8]
+  buoy:
+    minimum_circularity: 0.28
+    aspect_min: 0.35
+    aspect_max: 2.8
+  square:
+    epsilon: 0.03
+    maximum_aspect_error: 0.35
+    minimum_solidity: 0.75
+  # Rentang warna berada di config/hsv_ranges.yaml (overlay otomatis).
+mavlink:
+  connection: auto
+  mapping_confirmed: false
+  baud_rates: [57600, 115200, 921600]
+  # Endpoint TCP lokal ArduRover SITL yang dijalankan Mission Planner.
+  tcp_endpoints: [tcp:127.0.0.1:5762, tcp:127.0.0.1:5763]
+  # Forwarding MAVLink Mission Planner ke host/port UDP (jika diaktifkan).
+  udp_endpoints: [udp:127.0.0.1:14550, udp:127.0.0.1:14551, udp:127.0.0.1:14552]
+  heartbeat_timeout_s: 2.0
+  probe_timeout_s: 0.8
+  command_rate_hz: 10
+  # Buffer telemetry untuk menyelaraskan frame kamera dengan snapshot telemetry.
+  telemetry_history_size: 120
+  telemetry_sync_tolerance_s: 0.25
+  steering_channel: 1
+  throttle_channel: 3
+  operator_override_channel: null
+  operator_override_pwm: 1800
+control:
+  frame_width: 511
+  frame_height: 511
+  center_x: 255.5
+  zone_left_x: 230
+  zone_center_x: 256
+  zone_right_x: 280
+  kp: 0.65
+  kd: 0.08
+  steering_pwm_center: 1500
+  steering_pwm_min: 1300
+  steering_pwm_max: 1700
+  steering_inverted: false
+  throttle_pwm_stop: 1500
+  throttle_pwm_min: 1500
+  throttle_pwm_max: 1650
+  max_pwm_change_per_s: 180
+  max_steer_error_for_cruise: 0.20
+  close_object_area_ratio: 0.16
+  # Estimasi jarak monokular hanya menurunkan throttle bila > 0.
+  metric_slowdown_start_m: 0.0
+  # Reverse hanya untuk pemulihan stall; aktifkan setelah ESC/thruster diuji.
+  reverse_enabled: false
+  reverse_pwm: 1450
+  reverse_pulse_s: 1.0
+  reverse_attempts: 1
+mission:
+  gates_required: 3
+  gate_near_height_ratio: 0.18
+  gate_missing_frames: 5
+  gate_lockout_s: 2.0
+  # Verifikasi ganda: jarak GPS minimum antar-gate saat GPS tersedia.
+  gate_min_distance_m: 1.0
+  # Estimasi jarak monokular opsional (meter). Aktifkan setelah kalibrasi.
+  use_metric_distance: false
+  gate_near_distance_m: 4.0
+  black_near_distance_m: 4.0
+  finish_contact_distance_m: 0.6
+  buoy_real_height_m:
+    be: 0.45
+    bg: 0.45
+    br: 0.45
+    bk: 0.45
+    sy: 0.30
+  buoy_default_height_m: 0.45
+  gate_single_green_x: 236
+  gate_single_red_x: 276
+  # Rencana mensyaratkan x_bg < pusat frame < x_br agar pasangan valid.
+  gate_pair_straddle_center: true
+  black_buoy_target_x: 230
+  black_near_height_ratio: 0.28
+  black_pass_s: 2.0
+  # Jarak minimum (m) sebagai alternatif waktu saat melewati bk; 0 = nonaktif.
+  black_pass_distance_m: 2.0
+  black_exit_x_ratio: 0.15
+  black_arc_steer_bias: -0.25
+  # Bias kemudi untuk mempertahankan heading saat melewati bk.
+  black_heading_hold_gain: 0.35
+  blue_confirm_frames: 3
+  # Setelah busur melewati batas heading ini tanpa be, masuk SEARCH terbatas.
+  arc_search_heading_deg: 120.0
+  search_timeout_s: 8.0
+  search_sweep_period_s: 2.0
+  search_sweep_fraction: 0.25
+  finish_push_s: 1.5
+  finish_area_ratio: 0.48
+  finish_bottom_margin_ratio: 0.08
+  finish_lost_frames: 3
+  square_margin_px: 12
+  square_min_area_ratio: 0.006
+  square_max_aspect_error: 0.35
+  square_min_sharpness: 35.0
+  photo_burst_frames: 3
+  photo_overlay: true
+  photo_directory: output/photos
+  obstacle_area_ratio: 0.30
+  obstacle_center_fraction: 0.18
+  obstacle_min_confidence: 0.55
+  obstacle_avoid_s: 2.0
+  obstacle_avoid_fraction: 0.50
+speed:
+  minimum_pwm: 1520
+  cruise_pwm: 1580
+  maximum_pwm: 1650
+  turn_slowdown: 0.35
+  near_object_slowdown: 0.40
+  low_confidence_slowdown: 0.25
+  metric_near_slowdown: 0.25
+  black_pass_pwm: 1550
+  arc_pwm: 1540
+  finish_approach_pwm: 1540
+  finish_push_pwm: 1530
+# Ambang safety berada di config/failsafe.yaml (overlay otomatis).

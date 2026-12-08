@@ -1,0 +1,387 @@
+from pathlib import Path
+import time
+
+import cv2
+import numpy as np
+
+from usv.distance import detection_distance_m
+from usv.geo import distance_m
+from usv.types import Detection, MissionDecision, MissionState, MissionTransition
+
+
+class MissionController:
+    def __init__(self, config: dict):
+        self.config = config["mission"]
+        self.camera = config.get("camera", {})
+        self.safety = config["safety"]
+        self.state = MissionState.S1_GATES
+        self.started_at = self.state_started_at = time.monotonic()
+        self.gates_passed = 0
+        self.gate_was_near = False
+        self.gate_missing_frames = 0
+        self.last_gate_at = 0.0
+        self.last_gate_position: tuple[float, float] | None = None
+        self.suspicious_gate_count = 0
+        self.blue_confirmations = 0
+        self.blue_was_large = False
+        self.blue_missing_frames = 0
+        self.photo_taken = False
+        self.photo_burst: list[tuple[float, np.ndarray, Detection, list[Detection]]] = []
+        self.black_heading: float | None = None
+        self.black_start_position: tuple[float, float] | None = None
+        self.arc_start_heading: float | None = None
+        self.transitions: list[MissionTransition] = []
+
+    def start(self, now: float | None = None) -> None:
+        self.started_at = self.state_started_at = time.monotonic() if now is None else now
+        self.state = MissionState.S1_GATES
+        self.transitions.clear()
+        self.gates_passed = 0
+        self.gate_was_near = False
+        self.gate_missing_frames = 0
+        self.last_gate_at = 0.0
+        self.last_gate_position = None
+        self.suspicious_gate_count = 0
+        self.blue_confirmations = 0
+        self.blue_was_large = False
+        self.blue_missing_frames = 0
+        self.photo_taken = False
+        self.photo_burst.clear()
+        self.black_heading = None
+        self.black_start_position = None
+        self.arc_start_heading = None
+
+    def _transition(self, state: MissionState, now: float, reason: str = "") -> None:
+        if state != self.state:
+            self.transitions.append(MissionTransition(now, self.state, state, reason))
+        self.state = state
+        self.state_started_at = now
+
+    @staticmethod
+    def _largest(detections: list[Detection], label: str) -> Detection | None:
+        return max((item for item in detections if item.label == label),
+                   key=lambda item: item.area, default=None)
+
+    @staticmethod
+    def _gate_pair(detections: list[Detection]) -> tuple[Detection, Detection] | None:
+        """Pick the closest coherent green/red pair.
+
+        Closeness is estimated from combined bounding-box area and the lowest
+        bottom edge. A size/height-consistency factor keeps a large green from
+        one gate being paired with a large red from a different gate when a
+        coherent pair is also visible.
+        """
+        greens = [item for item in detections if item.label == "bg"]
+        reds = [item for item in detections if item.label == "br"]
+        best: tuple[Detection, Detection] | None = None
+        best_key: tuple[float, float] | None = None
+        for green in greens:
+            for red in reds:
+                if green.center_x >= red.center_x:
+                    continue
+                max_height = max(green.height, red.height, 1.0)
+                size_similarity = min(green.height, red.height) / max_height
+                bottom_delta = abs((green.y + green.height) - (red.y + red.height))
+                vertical_score = max(0.0, 1.0 - bottom_delta / max_height)
+                score = (green.area + red.area) * size_similarity * vertical_score
+                key = (score, max(green.y + green.height, red.y + red.height))
+                if best_key is None or key > best_key:
+                    best_key, best = key, (green, red)
+        return best
+
+    def _square_sharpness(self, frame: np.ndarray, square: Detection) -> float | None:
+        height, width = frame.shape[:2]
+        margin = self.config["square_margin_px"]
+        inside = (square.x >= margin and square.y >= margin
+                  and square.x + square.width <= width - margin
+                  and square.y + square.height <= height - margin)
+        aspect_error = abs(square.width / max(square.height, 1) - 1.0)
+        area_ratio = square.area / (width * height)
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        crop = gray[int(square.y):int(square.y + square.height),
+                int(square.x):int(square.x + square.width)]
+        sharpness = cv2.Laplacian(crop, cv2.CV_64F).var() if crop.size else 0.0
+        valid = (inside and aspect_error <= self.config["square_max_aspect_error"]
+                 and area_ratio >= self.config["square_min_area_ratio"]
+                 and sharpness >= self.config["square_min_sharpness"])
+        return float(sharpness) if valid else None
+
+    def _draw_photo_overlay(self, frame: np.ndarray, square: Detection,
+                            detections: list[Detection] | None) -> None:
+        for item in detections or [square]:
+            left, top = int(item.x), int(item.y)
+            right = left + int(item.width)
+            bottom = top + int(item.height)
+            cv2.rectangle(frame, (left, top), (right, bottom), (50, 220, 70), 2)
+            cv2.putText(frame, f"{item.label} {item.confidence:.2f}", (left, max(18, top - 5)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (50, 220, 70), 2)
+        cv2.putText(frame, time.strftime("%Y-%m-%d %H:%M:%S"), (10, 24),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 220, 255), 2)
+
+    def _capture_square_burst(self, frame: np.ndarray, square: Detection,
+                              detections: list[Detection] | None = None) -> bool:
+        sharpness = self._square_sharpness(frame, square)
+        if sharpness is None:
+            self.photo_burst.clear()
+            return False
+        self.photo_burst.append((sharpness, frame.copy(), square, list(detections or [])))
+        required = self.config["photo_burst_frames"]
+        if len(self.photo_burst) < required:
+            return False
+        best = max(self.photo_burst, key=lambda item: item[0])
+        best_frame = best[1]
+        directory = Path(self.config["photo_directory"])
+        directory.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("photo_sy_%Y%m%d_%H%M%S")
+        saved = bool(cv2.imwrite(str(directory / f"{stamp}.jpg"), best_frame))
+        if saved and self.config.get("photo_overlay", True):
+            overlay = best_frame.copy()
+            self._draw_photo_overlay(overlay, best[2], best[3] or [best[2]])
+            cv2.imwrite(str(directory / f"{stamp}_overlay.jpg"), overlay)
+        self.photo_taken = saved
+        self.photo_burst.clear()
+        return saved
+
+    def _maybe_capture_square(self, frame: np.ndarray, square: Detection | None,
+                              detections: list[Detection]) -> bool:
+        if self.photo_taken:
+            return False
+        if square is not None and not square.tracked:
+            return self._capture_square_burst(frame, square, detections)
+        self.photo_burst.clear()
+        return False
+
+    def _confirm_blue(self, blue: Detection | None) -> None:
+        self.blue_confirmations = self.blue_confirmations + 1 if blue and not blue.tracked else 0
+
+    def _gate_moved_enough(self, position: tuple[float, float] | None) -> tuple[bool, float]:
+        """Double-check a visual gate clear with GPS displacement when available."""
+        minimum = self.config.get("gate_min_distance_m", 0.0)
+        if minimum <= 0 or position is None or self.last_gate_position is None:
+            return True, 0.0
+        moved = distance_m(*self.last_gate_position, *position)
+        return moved >= minimum, moved
+
+    def _distance_to(self, detection: Detection | None, frame: np.ndarray) -> float | None:
+        return detection_distance_m(detection, frame.shape[1], self.camera, self.config)
+
+    def _metric_near(self, distance: float | None, key: str) -> bool:
+        """True when an optional metric threshold is enabled and reached."""
+        if not self.config.get("use_metric_distance", False) or distance is None:
+            return False
+        threshold = self.config.get(key, 0.0)
+        return threshold > 0 and distance <= threshold
+
+    def step(self, detections: list[Detection], frame: np.ndarray,
+             now: float | None = None, heading_deg: float | None = None,
+             position: tuple[float, float] | None = None,
+             gps_position: tuple[float, float] | None = None) -> MissionDecision:
+        now = time.monotonic() if now is None else now
+        if self.state in (MissionState.DONE, MissionState.SAFE_STOP):
+            return MissionDecision(self.state, None, None, 0, stop=True, reason=self.state.value)
+        if now - self.started_at > self.safety["max_mission_s"]:
+            return self.safe_stop("mission timeout", now)
+        width, height = frame.shape[1], frame.shape[0]
+        black, blue, square = (self._largest(detections, label) for label in ("bk", "be", "sy"))
+
+        if self.state == MissionState.S1_GATES:
+            pair = self._gate_pair(detections)
+            green = self._largest(detections, "bg")
+            red = self._largest(detections, "br")
+            gate_detection = None
+            if pair is not None:
+                green, red = pair
+                gate_detection = max((green, red), key=lambda item: item.height)
+                straddles = green.center_x < width / 2 < red.center_x
+                if straddles or not self.config.get("gate_pair_straddle_center", True):
+                    target = (green.center_x + red.center_x) / 2
+                else:
+                    # The plan treats a pair as valid only when bg is left of
+                    # the frame centre and br is right of it. When the ordered
+                    # pair sits off to one side, steer toward the nearer buoy
+                    # using the single-buoy anchor until the pair straddles.
+                    if green.area >= red.area:
+                        target = self.config["gate_single_green_x"] * width / 511
+                    else:
+                        target = self.config["gate_single_red_x"] * width / 511
+                self.gate_was_near |= max(green.height, red.height) / height >= self.config["gate_near_height_ratio"]
+                self.gate_missing_frames = 0
+            elif green is not None and red is not None:
+                # Both buoys are visible but their left/right order is reversed.
+                target = None
+                self.gate_missing_frames = 0
+            elif green is not None:
+                self.gate_missing_frames = 0
+                gate_detection = green
+                target = self.config["gate_single_green_x"] * width / 511
+            elif red is not None:
+                self.gate_missing_frames = 0
+                gate_detection = red
+                target = self.config["gate_single_red_x"] * width / 511
+            else:
+                target = None
+            distance = self._distance_to(gate_detection, frame)
+            self.gate_was_near |= self._metric_near(distance, "gate_near_distance_m")
+            if self.gate_was_near and green is None and red is None:
+                self.gate_missing_frames += 1
+                if (self.gate_missing_frames >= self.config["gate_missing_frames"]
+                        and now - self.last_gate_at >= self.config["gate_lockout_s"]):
+                    moved_enough, moved_m = self._gate_moved_enough(gps_position)
+                    if not moved_enough:
+                        self.suspicious_gate_count += 1
+                        return MissionDecision(
+                            self.state, target, "gate", 1.0,
+                            reason=(f"gate candidate suspicious: GPS moved {moved_m:.2f} m "
+                                    f"< gate_min_distance_m; waiting for confirmation"),
+                            distance_m=distance,
+                        )
+                    self.gates_passed += 1
+                    self.last_gate_at = now
+                    if gps_position is not None:
+                        self.last_gate_position = gps_position
+                    self.gate_was_near = False
+                    self.gate_missing_frames = 0
+                    if self.gates_passed >= self.config["gates_required"]:
+                        self._transition(
+                            MissionState.S2_APPROACH_BK, now,
+                            f"gate {self.gates_passed}/{self.config['gates_required']} cleared",
+                        )
+            return MissionDecision(self.state, target, "gate", 1.0,
+                                   reason=f"gate {self.gates_passed}/{self.config['gates_required']}",
+                                   distance_m=distance)
+
+        if self.state == MissionState.S2_APPROACH_BK:
+            fresh_black = black if black is not None and not black.tracked else None
+            distance = self._distance_to(fresh_black, frame)
+            bbox_near = (fresh_black is not None
+                         and fresh_black.height / height >= self.config["black_near_height_ratio"])
+            if bbox_near or self._metric_near(distance, "black_near_distance_m"):
+                self.black_heading = heading_deg
+                self.black_start_position = position
+                self._transition(MissionState.S2_PASS_BK, now, "black buoy close; lock heading")
+            target = self.config["black_buoy_target_x"] * width / 511 if black else None
+            return MissionDecision(self.state, target, "bk", 0.75, reason="pass bk on its right",
+                                   distance_m=distance)
+
+        if self.state == MissionState.S2_PASS_BK:
+            photo_now = self._maybe_capture_square(frame, square, detections)
+            # Only a fresh detection proves the buoy; a tracker prediction must
+            # not keep the boat pushing forever after bk has left the frame.
+            fresh_black = black if black is not None and not black.tracked else None
+            distance = self._distance_to(fresh_black, frame)
+            passed = (fresh_black is None
+                      or fresh_black.center_x / width <= self.config["black_exit_x_ratio"])
+            time_ok = now - self.state_started_at >= self.config["black_pass_s"]
+            distance_ok = False
+            minimum = self.config.get("black_pass_distance_m", 0.0)
+            if minimum > 0 and position is not None and self.black_start_position is not None:
+                distance_ok = distance_m(*self.black_start_position, *position) >= minimum
+            if passed and (time_ok or distance_ok):
+                self.arc_start_heading = heading_deg
+                self.blue_confirmations = 0
+                self._transition(MissionState.S2_ARC_TO_BE, now, "black buoy cleared left; begin left arc")
+            steer_bias = 0.0
+            if self.black_heading is not None and heading_deg is not None:
+                delta = (self.black_heading - heading_deg + 180) % 360 - 180
+                gain = self.config.get("black_heading_hold_gain", 0.35)
+                steer_bias = max(-1.0, min(1.0, delta / 90.0)) * gain
+            return MissionDecision(self.state, None, "bk", 0.65, steer_bias=steer_bias,
+                                   photo_taken=photo_now, reason="clear black buoy with heading hold",
+                                   distance_m=distance)
+
+        if self.state == MissionState.S2_ARC_TO_BE:
+            self._confirm_blue(blue)
+            photo_now = self._maybe_capture_square(frame, square, detections)
+            distance = self._distance_to(blue, frame)
+            if self.blue_confirmations >= self.config["blue_confirm_frames"]:
+                self._transition(MissionState.S3_APPROACH_BE, now, "blue finish confirmed after arc")
+                return MissionDecision(self.state, blue.center_x if blue else None, "be", 0.60,
+                                       photo_taken=photo_now, reason="approach blue finish buoy",
+                                       distance_m=distance)
+            if self.arc_start_heading is None and heading_deg is not None:
+                self.arc_start_heading = heading_deg
+            limit = self.config.get("arc_search_heading_deg", 120.0)
+            if (limit > 0 and self.arc_start_heading is not None and heading_deg is not None):
+                delta = (heading_deg - self.arc_start_heading + 180) % 360 - 180
+                if abs(delta) >= limit:
+                    self._transition(MissionState.SEARCH, now, "arc exceeded heading limit without blue")
+                    return MissionDecision(self.state, width / 2, "be", 0.35,
+                                           photo_taken=photo_now, reason="bounded search for finish",
+                                           distance_m=distance)
+            if blue:
+                target, steer_bias = blue.center_x, 0.0
+                reason = "arc toward finish"
+            else:
+                # Keep a bounded left Ackermann arc while be is still outside the frame.
+                target, steer_bias = width / 2, self.config.get("black_arc_steer_bias", -0.25)
+                reason = "left arc search for finish"
+            return MissionDecision(self.state, target, "be", 0.70,
+                                   steer_bias=steer_bias, photo_taken=photo_now, reason=reason,
+                                   distance_m=distance)
+
+        if self.state == MissionState.SEARCH:
+            self._confirm_blue(blue)
+            photo_now = self._maybe_capture_square(frame, square, detections)
+            distance = self._distance_to(blue, frame)
+            if self.blue_confirmations >= self.config["blue_confirm_frames"]:
+                self._transition(MissionState.S3_APPROACH_BE, now, "blue finish confirmed during search")
+                return MissionDecision(self.state, blue.center_x if blue else None, "be", 0.55,
+                                       photo_taken=photo_now, reason="approach blue finish buoy",
+                                       distance_m=distance)
+            timeout = self.config.get("search_timeout_s", 8.0)
+            if now - self.state_started_at > timeout:
+                return self.safe_stop("finish buoy not found during bounded search", now)
+            period = max(0.5, self.config.get("search_sweep_period_s", 2.0))
+            fraction = self.config.get("search_sweep_fraction", 0.25)
+            phase = int((now - self.state_started_at) / period) % 2
+            target = width / 2 + (1 if phase == 0 else -1) * fraction * width / 2
+            return MissionDecision(self.state, target, "be", 0.35,
+                                   photo_taken=photo_now, reason="bounded search sweep for finish",
+                                   distance_m=distance)
+
+        if self.state == MissionState.S3_APPROACH_BE:
+            photo_now = self._maybe_capture_square(frame, square, detections)
+            fresh_blue = blue if blue is not None and not blue.tracked else None
+            distance = self._distance_to(fresh_blue, frame)
+            if fresh_blue is not None:
+                ratio = fresh_blue.area / (width * height)
+                bottom = fresh_blue.y + fresh_blue.height
+                bottom_limit = height * (1 - self.config.get("finish_bottom_margin_ratio", 0.08))
+                metric_contact = self._metric_near(distance, "finish_contact_distance_m")
+                if ratio >= self.config["finish_area_ratio"] or bottom >= bottom_limit or metric_contact:
+                    self.blue_was_large = True
+                    self._transition(MissionState.S3_CONTACT_STOP, now, "finish buoy contact confirmed")
+                    return MissionDecision(self.state, None, "be", 1.0,
+                                           photo_taken=photo_now, reason="finish contact confirmed",
+                                           distance_m=distance)
+                if ratio >= self.config["finish_area_ratio"] * 0.75:
+                    self.blue_was_large = True
+                self.blue_missing_frames = 0
+            else:
+                if self.blue_was_large:
+                    self.blue_missing_frames += 1
+                lost_frames = self.config.get("finish_lost_frames", 3)
+                if self.blue_was_large and self.blue_missing_frames >= lost_frames:
+                    self._transition(MissionState.S3_CONTACT_STOP, now,
+                                     "finish buoy disappeared after close approach")
+                    return MissionDecision(self.state, None, "be", 1.0,
+                                           photo_taken=photo_now, reason="finish contact confirmed",
+                                           distance_m=distance)
+            return MissionDecision(self.state, blue.center_x if blue else None, "be", 0.45,
+                                   photo_taken=photo_now, reason="approach blue finish buoy",
+                                   distance_m=distance)
+
+        if self.state == MissionState.S3_CONTACT_STOP:
+            photo_now = self._maybe_capture_square(frame, square, detections)
+            if now - self.state_started_at >= self.config["finish_push_s"]:
+                self._transition(MissionState.DONE, now, "finish push complete")
+                return MissionDecision(self.state, None, None, 0, stop=True,
+                                       photo_taken=photo_now, reason="finish push complete")
+            return MissionDecision(self.state, None, None, 1.0,
+                                   photo_taken=photo_now, reason="finish contact push")
+
+        return MissionDecision(self.state, None, None, 0, stop=True, reason=self.state.value)
+
+    def safe_stop(self, reason: str, now: float | None = None) -> MissionDecision:
+        self._transition(MissionState.SAFE_STOP, time.monotonic() if now is None else now, reason)
+        return MissionDecision(self.state, None, None, 0, stop=True, reason=reason)

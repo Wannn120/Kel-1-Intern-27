@@ -1,0 +1,16 @@
+# Rentang HSV objek misi. File ini dipisahkan sesuai rancangan agar hasil
+# kalibrasi lapangan mudah disalin tanpa mengubah parameter kontrol.
+# be = biru finish, sy = kuning square, bg = hijau gate, bk = hitam obstacle,
+# br = merah gate. Rentang merah memakai dua segmen karena hue melingkar.
+ranges:
+  be:
+    - {lower: [90, 70, 35], upper: [135, 255, 255]}
+  bg:
+    - {lower: [35, 45, 30], upper: [90, 255, 255]}
+  bk:
+    - {lower: [0, 0, 0], upper: [179, 255, 65]}
+  br:
+    - {lower: [0, 70, 35], upper: [12, 255, 255]}
+    - {lower: [168, 70, 35], upper: [179, 255, 255]}
+  sy:
+    - {lower: [18, 60, 50], upper: [40, 255, 255]}

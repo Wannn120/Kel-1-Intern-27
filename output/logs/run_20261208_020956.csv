@@ -1,0 +1,21 @@
+elapsed_s,state,gates,target,target_x,steering_pwm,throttle_pwm,target_zone,kp,kd,heading_deg,latitude,longitude,speed_mps,battery_pct,recovery_level,hdop,frame_age_ms,inference_ms,loop_ms,fresh_detections,tracked_detections,reason
+0.04,S1_GATES,0,gate,160.0,1500,1520,2,0.65,0.08,,,,,,0,,6.05,6.04,39.23,2,0,gate 0/3
+0.069,S1_GATES,0,gate,160.0,1500,1525,2,0.65,0.08,,,,,,0,,1.5,1.49,29.48,2,0,gate 0/3
+0.103,S1_GATES,0,gate,160.0,1500,1531,2,0.65,0.08,,,,,,0,,1.65,1.64,33.98,2,0,gate 0/3
+0.137,S1_GATES,0,gate,160.0,1500,1538,2,0.65,0.08,,,,,,0,,1.52,1.51,33.94,2,0,gate 0/3
+0.171,S1_GATES,0,gate,160.0,1500,1544,2,0.65,0.08,,,,,,0,,1.48,1.47,33.62,2,0,gate 0/3
+0.206,S1_GATES,0,gate,160.0,1500,1537,2,0.65,0.08,,,,,,1,,2.55,2.54,34.93,0,2,level 1: brief coasting
+0.239,S1_GATES,0,gate,160.0,1500,1531,2,0.65,0.08,,,,,,1,,1.82,1.82,33.0,0,2,level 1: brief coasting
+0.273,S1_GATES,0,gate,160.0,1500,1525,2,0.65,0.08,,,,,,1,,2.51,2.5,34.37,0,2,level 1: brief coasting
+0.306,S1_GATES,0,gate,160.0,1500,1520,2,0.65,0.08,,,,,,1,,2.06,2.05,33.15,0,2,level 1: brief coasting
+0.34,S1_GATES,0,gate,160.0,1500,1520,2,0.65,0.08,,,,,,1,,2.21,2.2,34.23,0,2,level 1: brief coasting
+0.373,S1_GATES,0,gate,160.0,1500,1526,2,0.65,0.08,,,,,,1,,1.45,1.44,32.91,0,0,level 1: brief coasting
+0.407,S1_GATES,0,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.47,1.46,33.63,0,0,level 1: brief coasting
+0.441,S1_GATES,0,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.43,1.43,33.59,0,0,level 1: brief coasting
+0.474,S1_GATES,0,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.49,1.48,33.81,0,0,level 1: brief coasting
+0.508,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.52,1.52,33.7,0,0,level 1: brief coasting
+0.542,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.5,1.5,33.52,0,0,level 1: brief coasting
+0.576,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.45,1.44,34.03,0,0,level 1: brief coasting
+0.609,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.45,1.44,33.67,0,0,level 1: brief coasting
+0.643,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.45,1.44,33.73,0,0,level 1: brief coasting
+0.677,SAFE_STOP,1,,,1500,1500,,0.65,0.08,,,,,,2,,1.78,1.78,34.34,0,0,level 2: heading unavailable

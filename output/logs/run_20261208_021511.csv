@@ -1,0 +1,414 @@
+elapsed_s,state,gates,target,target_x,steering_pwm,throttle_pwm,target_zone,kp,kd,heading_deg,latitude,longitude,speed_mps,battery_pct,recovery_level,hdop,frame_age_ms,inference_ms,loop_ms,fresh_detections,tracked_detections,reason
+0.042,S1_GATES,0,gate,160.0,1500,1520,2,0.65,0.08,,,,,,0,,7.99,7.98,41.64,2,0,gate 0/3
+0.07,S1_GATES,0,gate,160.0,1500,1525,2,0.65,0.08,,,,,,0,,1.83,1.82,27.62,2,0,gate 0/3
+0.104,S1_GATES,0,gate,160.0,1500,1531,2,0.65,0.08,,,,,,0,,2.15,2.14,33.91,2,0,gate 0/3
+0.137,S1_GATES,0,gate,160.0,1500,1537,2,0.65,0.08,,,,,,0,,1.82,1.81,33.32,2,0,gate 0/3
+0.171,S1_GATES,0,gate,160.0,1500,1543,2,0.65,0.08,,,,,,0,,1.61,1.6,33.84,2,0,gate 0/3
+0.205,S1_GATES,0,gate,160.0,1500,1549,2,0.65,0.08,,,,,,0,,1.67,1.66,33.95,2,0,gate 0/3
+0.238,S1_GATES,0,gate,160.0,1500,1555,2,0.65,0.08,,,,,,0,,1.54,1.53,33.59,2,0,gate 0/3
+0.272,S1_GATES,0,gate,160.0,1500,1561,2,0.65,0.08,,,,,,0,,1.47,1.47,34.04,2,0,gate 0/3
+0.306,S1_GATES,0,gate,160.0,1500,1566,2,0.65,0.08,,,,,,0,,1.48,1.47,33.78,2,0,gate 0/3
+0.34,S1_GATES,0,gate,160.0,1500,1559,2,0.65,0.08,,,,,,1,,1.41,1.4,33.75,0,2,level 1: brief coasting
+0.374,S1_GATES,0,gate,160.0,1500,1553,2,0.65,0.08,,,,,,1,,1.55,1.54,33.97,0,2,level 1: brief coasting
+0.408,S1_GATES,0,gate,160.0,1500,1547,2,0.65,0.08,,,,,,1,,2.15,2.14,34.43,0,2,level 1: brief coasting
+0.441,S1_GATES,0,gate,160.0,1500,1541,2,0.65,0.08,,,,,,1,,1.33,1.33,33.12,0,2,level 1: brief coasting
+0.476,S1_GATES,0,gate,160.0,1500,1535,2,0.65,0.08,,,,,,1,,1.56,1.55,34.28,0,2,level 1: brief coasting
+0.509,S1_GATES,0,gate,160.0,1500,1529,2,0.65,0.08,,,,,,1,,1.32,1.32,33.49,0,0,level 1: brief coasting
+0.543,S1_GATES,0,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,2.0,1.99,34.26,0,0,level 1: brief coasting
+0.576,S1_GATES,0,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.32,1.31,33.07,0,0,level 1: brief coasting
+0.61,S1_GATES,0,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.4,1.39,33.93,0,0,level 1: brief coasting
+0.644,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.33,1.33,33.6,0,0,level 1: brief coasting
+0.678,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.44,1.43,34.02,0,0,level 1: brief coasting
+0.712,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.76,1.75,34.17,0,0,level 1: brief coasting
+0.746,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.84,1.83,33.91,0,0,level 1: brief coasting
+0.78,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.77,1.76,33.88,0,0,level 1: brief coasting
+0.814,S1_GATES,1,gate,160.0,1500,1522,2,0.65,0.08,,,,,,2,,1.76,1.75,33.92,0,0,"level 2: heading unavailable, hold last visual bearing"
+0.848,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.84,1.83,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+0.882,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.79,1.79,33.94,0,0,"level 2: heading unavailable, hold last visual bearing"
+0.915,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.99,1.98,33.86,0,0,"level 2: heading unavailable, hold last visual bearing"
+0.949,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.57,1.56,33.17,0,0,"level 2: heading unavailable, hold last visual bearing"
+0.983,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.0,1.99,34.25,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.016,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.57,1.56,33.27,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.05,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.03,2.02,34.07,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.083,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.49,1.48,33.12,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.118,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.69,1.68,34.28,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.151,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.54,1.53,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.185,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.53,1.53,33.73,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.219,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.53,1.52,33.7,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.253,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.86,1.85,34.29,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.287,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.81,1.81,33.88,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.321,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.9,1.89,34.21,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.355,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.96,1.95,33.76,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.388,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.67,1.66,33.33,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.422,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.69,1.68,33.7,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.456,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.57,1.57,33.65,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.489,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.87,1.86,33.88,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.523,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.94,1.93,33.86,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.557,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.73,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.591,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.42,33.63,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.624,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.52,1.51,33.67,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.658,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.42,33.47,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.692,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.84,1.83,34.01,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.726,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.72,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.759,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.793,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.78,1.77,33.8,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.827,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,34.24,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.861,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.71,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.895,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.75,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.929,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.0,1.99,33.93,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.962,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.77,1.76,33.33,0,0,"level 2: heading unavailable, hold last visual bearing"
+1.997,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.37,2.36,34.44,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.03,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.29,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.064,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.05,2.04,34.18,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.097,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.44,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.132,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.05,2.03,34.2,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.165,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.75,33.27,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.199,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.95,1.94,34.04,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.233,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.53,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.266,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.6,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.3,S1_GATES,1,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,34.0,0,0,"level 2: heading unavailable, hold last visual bearing"
+2.334,S1_GATES,1,gate,192.0,1506,1520,4,0.65,0.08,,,,,,3,,1.77,1.76,33.75,0,0,level 3: bounded visual sweep
+2.368,S1_GATES,1,gate,192.0,1512,1520,4,0.65,0.08,,,,,,3,,1.75,1.74,33.68,0,0,level 3: bounded visual sweep
+2.401,S1_GATES,1,gate,192.0,1518,1520,4,0.65,0.08,,,,,,3,,1.77,1.76,33.8,0,0,level 3: bounded visual sweep
+2.436,S1_GATES,1,gate,192.0,1524,1520,4,0.65,0.08,,,,,,3,,2.01,2.01,34.15,0,0,level 3: bounded visual sweep
+2.469,S1_GATES,1,gate,192.0,1530,1520,4,0.65,0.08,,,,,,3,,1.93,1.92,33.95,0,0,level 3: bounded visual sweep
+2.503,S1_GATES,1,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.74,1.73,33.65,0,0,level 3: bounded visual sweep
+2.536,S1_GATES,1,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.41,1.4,33.4,0,0,level 3: bounded visual sweep
+2.571,S1_GATES,1,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.65,1.64,34.2,0,0,level 3: bounded visual sweep
+2.604,S1_GATES,1,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.42,1.41,33.66,0,0,level 3: bounded visual sweep
+2.638,S1_GATES,1,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.43,1.42,33.79,0,0,level 3: bounded visual sweep
+2.672,S1_GATES,1,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.43,1.42,33.65,0,0,level 3: bounded visual sweep
+2.706,S1_GATES,1,gate,160.0,1526,1526,2,0.65,0.08,,,,,,0,,1.47,1.46,34.13,2,0,gate 1/3
+2.74,S1_GATES,1,gate,160.0,1520,1532,2,0.65,0.08,,,,,,0,,1.59,1.58,33.9,2,0,gate 1/3
+2.773,S1_GATES,1,gate,160.0,1514,1538,2,0.65,0.08,,,,,,0,,1.48,1.48,33.47,2,0,gate 1/3
+2.807,S1_GATES,1,gate,160.0,1508,1544,2,0.65,0.08,,,,,,0,,1.8,1.8,33.97,2,0,gate 1/3
+2.841,S1_GATES,1,gate,160.0,1502,1550,2,0.65,0.08,,,,,,0,,1.8,1.79,33.7,2,0,gate 1/3
+2.875,S1_GATES,1,gate,160.0,1500,1557,2,0.65,0.08,,,,,,0,,2.0,1.99,34.2,2,0,gate 1/3
+2.909,S1_GATES,1,gate,160.0,1500,1563,2,0.65,0.08,,,,,,0,,2.06,2.06,33.69,2,0,gate 1/3
+2.943,S1_GATES,1,gate,160.0,1500,1566,2,0.65,0.08,,,,,,0,,2.09,2.08,33.66,2,0,gate 1/3
+2.976,S1_GATES,1,gate,160.0,1500,1566,2,0.65,0.08,,,,,,0,,1.8,1.8,33.37,2,0,gate 1/3
+3.011,S1_GATES,1,gate,160.0,1500,1566,2,0.65,0.08,,,,,,0,,3.14,3.13,35.13,2,0,gate 1/3
+3.043,S1_GATES,1,gate,160.0,1500,1560,2,0.65,0.08,,,,,,1,,1.42,1.41,32.09,0,2,level 1: brief coasting
+3.078,S1_GATES,1,gate,160.0,1500,1554,2,0.65,0.08,,,,,,1,,1.92,1.91,34.43,0,2,level 1: brief coasting
+3.111,S1_GATES,1,gate,160.0,1500,1548,2,0.65,0.08,,,,,,1,,1.43,1.42,33.15,0,2,level 1: brief coasting
+3.145,S1_GATES,1,gate,160.0,1500,1542,2,0.65,0.08,,,,,,1,,1.59,1.58,33.97,0,2,level 1: brief coasting
+3.178,S1_GATES,1,gate,160.0,1500,1535,2,0.65,0.08,,,,,,1,,1.44,1.43,33.76,0,2,level 1: brief coasting
+3.212,S1_GATES,1,gate,160.0,1500,1529,2,0.65,0.08,,,,,,1,,1.43,1.42,33.83,0,0,level 1: brief coasting
+3.246,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.43,1.43,33.54,0,0,level 1: brief coasting
+3.28,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.46,1.45,33.73,0,0,level 1: brief coasting
+3.313,S1_GATES,1,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.45,1.44,33.93,0,0,level 1: brief coasting
+3.348,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.81,1.8,34.35,0,0,level 1: brief coasting
+3.382,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.86,1.86,33.77,0,0,level 1: brief coasting
+3.415,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.74,1.73,33.72,0,0,level 1: brief coasting
+3.45,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,2.26,2.26,34.26,0,0,level 1: brief coasting
+3.483,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.79,1.78,33.37,0,0,level 1: brief coasting
+3.517,S1_GATES,2,gate,160.0,1500,1522,2,0.65,0.08,,,,,,2,,2.0,1.99,33.99,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.55,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.43,33.31,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.584,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.51,1.5,33.82,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.618,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.42,1.41,33.92,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.652,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.55,1.54,33.82,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.685,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.42,33.55,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.719,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.44,1.44,34.03,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.753,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.41,1.4,33.76,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.787,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.42,33.57,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.82,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.42,1.41,33.66,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.855,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.87,1.86,34.62,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.889,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.01,2.0,33.96,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.923,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.74,33.6,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.957,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.07,2.06,34.4,0,0,"level 2: heading unavailable, hold last visual bearing"
+3.99,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.74,33.43,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.025,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.89,1.88,34.19,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.058,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.5,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.092,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.7,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.126,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.74,33.72,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.159,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.77,1.76,33.7,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.193,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.16,2.15,34.25,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.227,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.74,1.73,33.31,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.261,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.83,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.294,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.69,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.328,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.84,1.83,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.362,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.88,1.87,33.76,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.397,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.17,2.16,35.26,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.43,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.58,1.58,33.22,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.464,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.64,1.63,33.98,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.498,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.44,1.43,33.71,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.532,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.42,1.41,33.63,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.566,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.88,1.88,34.55,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.6,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.55,1.54,33.59,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.634,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.59,1.59,34.02,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.668,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.88,1.87,33.85,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.701,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.58,1.57,33.46,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.735,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.07,2.06,34.28,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.769,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.0,1.99,33.61,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.802,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.9,1.89,33.52,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.837,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.34,2.33,34.04,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.87,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.54,1.53,33.22,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.904,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.73,1.72,33.97,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.937,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.52,1.52,33.62,0,0,"level 2: heading unavailable, hold last visual bearing"
+4.971,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.89,1.88,33.96,0,0,"level 2: heading unavailable, hold last visual bearing"
+5.005,S1_GATES,2,gate,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.57,1.56,33.68,0,0,"level 2: heading unavailable, hold last visual bearing"
+5.039,S1_GATES,2,gate,192.0,1506,1520,4,0.65,0.08,,,,,,3,,1.5,1.49,33.59,0,0,level 3: bounded visual sweep
+5.072,S1_GATES,2,gate,192.0,1512,1520,4,0.65,0.08,,,,,,3,,1.47,1.46,33.52,0,0,level 3: bounded visual sweep
+5.106,S1_GATES,2,gate,192.0,1518,1520,4,0.65,0.08,,,,,,3,,1.75,1.74,34.17,0,0,level 3: bounded visual sweep
+5.14,S1_GATES,2,gate,192.0,1524,1520,4,0.65,0.08,,,,,,3,,1.48,1.47,33.44,0,0,level 3: bounded visual sweep
+5.174,S1_GATES,2,gate,192.0,1530,1520,4,0.65,0.08,,,,,,3,,1.89,1.88,34.05,0,0,level 3: bounded visual sweep
+5.207,S1_GATES,2,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.75,1.74,33.48,0,0,level 3: bounded visual sweep
+5.241,S1_GATES,2,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.84,1.84,33.89,0,0,level 3: bounded visual sweep
+5.275,S1_GATES,2,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.83,1.82,33.6,0,0,level 3: bounded visual sweep
+5.308,S1_GATES,2,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.58,1.57,33.46,0,0,level 3: bounded visual sweep
+5.342,S1_GATES,2,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.81,1.8,34.2,0,0,level 3: bounded visual sweep
+5.376,S1_GATES,2,gate,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.43,1.42,33.25,0,0,level 3: bounded visual sweep
+5.41,S1_GATES,2,gate,160.0,1526,1526,2,0.65,0.08,,,,,,0,,1.78,1.77,34.01,2,0,gate 2/3
+5.443,S1_GATES,2,gate,160.0,1520,1532,2,0.65,0.08,,,,,,0,,1.47,1.46,33.5,2,0,gate 2/3
+5.477,S1_GATES,2,gate,160.0,1514,1538,2,0.65,0.08,,,,,,0,,1.7,1.69,33.8,2,0,gate 2/3
+5.511,S1_GATES,2,gate,160.0,1508,1544,2,0.65,0.08,,,,,,0,,1.48,1.47,33.56,2,0,gate 2/3
+5.544,S1_GATES,2,gate,160.0,1502,1550,2,0.65,0.08,,,,,,0,,1.7,1.69,33.92,2,0,gate 2/3
+5.579,S1_GATES,2,gate,160.0,1500,1557,2,0.65,0.08,,,,,,0,,2.02,2.01,34.23,2,0,gate 2/3
+5.612,S1_GATES,2,gate,160.0,1500,1563,2,0.65,0.08,,,,,,0,,1.47,1.46,33.26,2,0,gate 2/3
+5.646,S1_GATES,2,gate,160.0,1500,1565,2,0.65,0.08,,,,,,0,,1.61,1.6,33.67,2,0,gate 2/3
+5.679,S1_GATES,2,gate,160.0,1500,1565,2,0.65,0.08,,,,,,0,,1.52,1.51,33.53,2,0,gate 2/3
+5.713,S1_GATES,2,gate,160.0,1500,1566,2,0.65,0.08,,,,,,0,,1.47,1.46,33.68,2,0,gate 2/3
+5.747,S1_GATES,2,gate,160.0,1500,1559,2,0.65,0.08,,,,,,1,,1.41,1.41,33.93,0,2,level 1: brief coasting
+5.78,S1_GATES,2,gate,160.0,1500,1553,2,0.65,0.08,,,,,,1,,1.54,1.54,33.73,0,2,level 1: brief coasting
+5.814,S1_GATES,2,gate,160.0,1500,1547,2,0.65,0.08,,,,,,1,,1.43,1.42,33.42,0,2,level 1: brief coasting
+5.848,S1_GATES,2,gate,160.0,1500,1541,2,0.65,0.08,,,,,,1,,1.42,1.41,33.65,0,2,level 1: brief coasting
+5.881,S1_GATES,2,gate,160.0,1500,1535,2,0.65,0.08,,,,,,1,,1.41,1.41,33.69,0,2,level 1: brief coasting
+5.916,S1_GATES,2,gate,160.0,1500,1529,2,0.65,0.08,,,,,,1,,2.01,2.0,34.48,0,0,level 1: brief coasting
+5.949,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.76,1.75,33.79,0,0,level 1: brief coasting
+5.984,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,2.1,2.09,34.16,0,0,level 1: brief coasting
+6.017,S1_GATES,2,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.79,1.78,33.78,0,0,level 1: brief coasting
+6.052,S2_APPROACH_BK,3,gate,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.97,1.96,34.18,0,0,level 1: brief coasting
+6.085,S2_APPROACH_BK,3,bk,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.76,1.75,33.77,0,0,level 1: brief coasting
+6.145,S2_APPROACH_BK,3,bk,160.0,1500,1528,2,0.65,0.08,,,,,,1,,3.14,3.13,59.37,0,0,level 1: brief coasting
+6.177,S2_APPROACH_BK,3,bk,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.45,1.44,32.07,0,0,level 1: brief coasting
+6.211,S2_APPROACH_BK,3,bk,160.0,1500,1528,2,0.65,0.08,,,,,,1,,1.59,1.59,33.73,0,0,level 1: brief coasting
+6.244,S2_APPROACH_BK,3,bk,160.0,1500,1522,2,0.65,0.08,,,,,,2,,1.46,1.45,33.54,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.278,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.61,1.6,33.95,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.312,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.41,1.4,33.67,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.346,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.58,1.57,33.8,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.379,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.42,33.69,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.413,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.42,1.42,33.99,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.448,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.96,1.96,34.5,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.481,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.74,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.516,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.99,1.99,34.13,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.549,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.82,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.584,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.05,2.04,34.23,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.617,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.76,1.75,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.652,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.94,1.93,34.38,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.686,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.77,1.76,33.74,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.719,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.77,1.76,33.96,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.753,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.88,1.87,33.81,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.827,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,9.85,9.84,73.37,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.852,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.74,1.73,25.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.886,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.46,1.45,33.31,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.919,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.45,1.44,33.64,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.953,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.45,1.44,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+6.987,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.43,1.42,33.61,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.021,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.55,1.54,34.13,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.055,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.93,1.93,34.0,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.088,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.46,1.45,33.15,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.122,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.52,1.52,33.96,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.156,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.94,1.93,34.28,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.189,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.31,1.3,33.03,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.224,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.85,1.84,34.57,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.257,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.31,1.3,33.26,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.291,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.31,1.3,34.02,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.325,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.32,1.31,33.9,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.359,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.31,1.3,33.73,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.393,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.32,1.31,33.77,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.428,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.8,1.8,34.97,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.462,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.96,1.95,34.08,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.495,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.75,33.35,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.529,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.07,2.06,34.42,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.563,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.75,33.35,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.597,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.2,2.19,34.37,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.63,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.75,33.05,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.664,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,2.07,2.05,34.04,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.698,S2_APPROACH_BK,3,bk,160.0,1500,1520,2,0.65,0.08,,,,,,2,,1.75,1.75,33.42,0,0,"level 2: heading unavailable, hold last visual bearing"
+7.731,S2_APPROACH_BK,3,bk,192.0,1506,1520,4,0.65,0.08,,,,,,3,,1.97,1.96,33.88,0,0,level 3: bounded visual sweep
+7.765,S2_APPROACH_BK,3,bk,192.0,1512,1520,4,0.65,0.08,,,,,,3,,1.75,1.75,33.82,0,0,level 3: bounded visual sweep
+7.799,S2_APPROACH_BK,3,bk,192.0,1518,1520,4,0.65,0.08,,,,,,3,,1.86,1.85,34.14,0,0,level 3: bounded visual sweep
+7.841,S2_APPROACH_BK,3,bk,192.0,1526,1520,4,0.65,0.08,,,,,,3,,2.06,2.04,41.94,0,0,level 3: bounded visual sweep
+7.874,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.4,1.39,33.08,0,0,level 3: bounded visual sweep
+7.908,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.35,1.34,33.89,0,0,level 3: bounded visual sweep
+7.943,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.64,1.63,34.36,0,0,level 3: bounded visual sweep
+7.976,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.42,1.41,33.57,0,0,level 3: bounded visual sweep
+8.01,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.58,1.57,34.15,0,0,level 3: bounded visual sweep
+8.044,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.42,1.42,33.61,0,0,level 3: bounded visual sweep
+8.078,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.68,1.67,34.12,0,0,level 3: bounded visual sweep
+8.112,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.41,1.4,33.47,0,0,level 3: bounded visual sweep
+8.146,S2_APPROACH_BK,3,bk,192.0,1532,1520,4,0.65,0.08,,,,,,3,,1.8,1.8,34.02,0,0,level 3: bounded visual sweep
+8.179,S2_PASS_BK,3,bk,144.03131115459882,1526,1526,2,0.65,0.08,,,,,,0,,1.79,1.78,33.82,1,0,pass bk on its right
+8.213,S2_PASS_BK,3,bk,,1533,1532,,0.65,0.08,,,,,,0,,1.89,1.88,33.9,1,0,clear black buoy with heading hold
+8.247,S2_PASS_BK,3,bk,,1527,1532,,0.65,0.08,,,,,,0,,1.46,1.46,33.26,1,0,clear black buoy with heading hold
+8.28,S2_PASS_BK,3,bk,,1520,1532,,0.65,0.08,,,,,,0,,1.59,1.58,33.88,1,0,clear black buoy with heading hold
+8.314,S2_PASS_BK,3,bk,,1514,1532,,0.65,0.08,,,,,,0,,1.46,1.46,33.65,1,0,clear black buoy with heading hold
+8.348,S2_PASS_BK,3,bk,,1508,1532,,0.65,0.08,,,,,,0,,1.93,1.92,34.11,1,0,clear black buoy with heading hold
+8.382,S2_PASS_BK,3,bk,,1502,1532,,0.65,0.08,,,,,,0,,1.61,1.61,33.32,1,0,clear black buoy with heading hold
+8.415,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.46,1.45,33.5,1,0,clear black buoy with heading hold
+8.449,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.91,1.9,34.24,1,0,clear black buoy with heading hold
+8.483,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.45,1.45,33.21,1,0,clear black buoy with heading hold
+8.517,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.77,1.76,33.98,1,0,clear black buoy with heading hold
+8.55,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.79,1.78,33.86,1,0,clear black buoy with heading hold
+8.584,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,2.15,2.14,34.04,1,0,clear black buoy with heading hold
+8.618,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.79,1.78,33.53,1,0,clear black buoy with heading hold
+8.652,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,2.02,2.01,34.11,1,0,clear black buoy with heading hold
+8.686,S2_PASS_BK,3,bk,,1500,1526,,0.65,0.08,,,,,,0,,1.76,1.75,33.66,0,1,clear black buoy with heading hold
+8.72,S2_PASS_BK,3,bk,,1500,1520,,0.65,0.08,,,,,,0,,1.75,1.75,34.04,0,1,clear black buoy with heading hold
+8.754,S2_PASS_BK,3,bk,,1500,1520,,0.65,0.08,,,,,,0,,1.78,1.77,34.06,0,1,clear black buoy with heading hold
+8.787,S2_PASS_BK,3,bk,,1500,1520,,0.65,0.08,,,,,,0,,1.42,1.41,33.51,0,1,clear black buoy with heading hold
+8.821,S2_PASS_BK,3,bk,,1500,1520,,0.65,0.08,,,,,,0,,1.68,1.67,34.18,0,1,clear black buoy with heading hold
+8.855,S2_PASS_BK,3,bk,,1500,1526,,0.65,0.08,,,,,,0,,1.4,1.39,33.71,0,0,clear black buoy with heading hold
+8.889,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.84,1.83,34.29,0,0,clear black buoy with heading hold
+8.923,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.41,1.41,33.18,0,0,clear black buoy with heading hold
+8.957,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.76,1.75,34.17,0,0,clear black buoy with heading hold
+8.99,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.44,1.44,33.64,0,0,clear black buoy with heading hold
+9.024,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.49,1.48,33.58,0,0,clear black buoy with heading hold
+9.058,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.42,1.41,33.72,0,0,clear black buoy with heading hold
+9.092,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.77,1.76,34.19,0,0,clear black buoy with heading hold
+9.126,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.76,1.75,33.79,0,0,clear black buoy with heading hold
+9.16,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.9,1.89,33.94,0,0,clear black buoy with heading hold
+9.193,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.75,1.74,33.69,0,0,clear black buoy with heading hold
+9.227,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.77,1.76,34.04,0,0,clear black buoy with heading hold
+9.261,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.44,1.43,33.29,0,0,clear black buoy with heading hold
+9.294,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.4,1.4,33.73,0,0,clear black buoy with heading hold
+9.329,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,2.02,2.01,34.44,0,0,clear black buoy with heading hold
+9.362,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.56,1.55,33.2,0,0,clear black buoy with heading hold
+9.396,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,2.02,2.01,34.18,0,0,clear black buoy with heading hold
+9.429,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.42,1.41,33.06,0,0,clear black buoy with heading hold
+9.463,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.82,1.81,34.01,0,0,clear black buoy with heading hold
+9.497,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.43,1.42,33.36,0,0,clear black buoy with heading hold
+9.531,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.68,1.67,34.41,0,0,clear black buoy with heading hold
+9.565,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.78,1.77,34.01,0,0,clear black buoy with heading hold
+9.599,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.85,1.84,33.7,0,0,clear black buoy with heading hold
+9.633,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.75,1.74,33.84,0,0,clear black buoy with heading hold
+9.667,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.73,1.72,33.92,0,0,clear black buoy with heading hold
+9.7,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.83,1.82,33.75,0,0,clear black buoy with heading hold
+9.734,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.85,1.84,33.97,0,0,clear black buoy with heading hold
+9.768,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.88,1.87,33.75,0,0,clear black buoy with heading hold
+9.802,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.77,1.77,33.46,0,0,clear black buoy with heading hold
+9.835,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.98,1.97,33.91,0,0,clear black buoy with heading hold
+9.869,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.77,1.76,33.71,0,0,clear black buoy with heading hold
+9.903,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,2.44,2.42,34.23,0,0,clear black buoy with heading hold
+9.937,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.75,1.74,33.35,0,0,clear black buoy with heading hold
+9.971,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,2.12,2.11,34.27,0,0,clear black buoy with heading hold
+10.004,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.76,1.75,33.36,0,0,clear black buoy with heading hold
+10.038,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.96,1.95,33.87,0,0,clear black buoy with heading hold
+10.072,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.76,1.75,33.91,0,0,clear black buoy with heading hold
+10.106,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.77,1.77,33.66,0,0,clear black buoy with heading hold
+10.14,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.76,1.75,34.11,0,0,clear black buoy with heading hold
+10.174,S2_PASS_BK,3,bk,,1500,1532,,0.65,0.08,,,,,,0,,1.76,1.75,33.65,0,0,clear black buoy with heading hold
+10.207,S2_ARC_TO_BE,3,bk,,1500,1526,,0.65,0.08,,,,,,0,,1.76,1.75,33.63,0,0,clear black buoy with heading hold
+10.241,S2_ARC_TO_BE,3,be,160.0,1494,1528,2,0.65,0.08,,,,,,0,,1.76,1.75,33.72,0,0,left arc search for finish
+10.275,S2_ARC_TO_BE,3,be,160.0,1488,1528,2,0.65,0.08,,,,,,0,,1.91,1.9,33.97,0,0,left arc search for finish
+10.309,S2_ARC_TO_BE,3,be,160.0,1482,1528,2,0.65,0.08,,,,,,0,,1.85,1.85,33.89,0,0,left arc search for finish
+10.343,S2_ARC_TO_BE,3,be,160.0,1475,1528,2,0.65,0.08,,,,,,0,,2.48,2.47,34.54,0,0,left arc search for finish
+10.376,S2_ARC_TO_BE,3,be,160.0,1470,1528,2,0.65,0.08,,,,,,0,,1.41,1.4,32.55,0,0,left arc search for finish
+10.41,S2_ARC_TO_BE,3,be,160.0,1464,1528,2,0.65,0.08,,,,,,0,,1.7,1.69,33.91,0,0,left arc search for finish
+10.443,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.4,1.4,33.48,0,0,left arc search for finish
+10.477,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.66,1.65,34.22,0,0,left arc search for finish
+10.511,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.43,1.42,33.85,0,0,left arc search for finish
+10.545,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.46,1.46,33.71,0,0,left arc search for finish
+10.579,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.55,1.54,33.98,0,0,left arc search for finish
+10.613,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.42,1.41,33.81,0,0,left arc search for finish
+10.647,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.43,1.42,33.72,0,0,left arc search for finish
+10.681,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.82,1.81,34.62,0,0,left arc search for finish
+10.715,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.91,1.91,33.69,0,0,left arc search for finish
+10.748,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.76,1.75,33.44,0,0,left arc search for finish
+10.782,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.88,1.87,34.2,0,0,left arc search for finish
+10.816,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.41,1.4,33.12,0,0,left arc search for finish
+10.85,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.74,1.73,34.03,0,0,left arc search for finish
+10.883,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.72,1.7,33.78,0,0,left arc search for finish
+10.917,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.72,1.71,34.04,0,0,left arc search for finish
+10.951,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.42,1.41,33.54,0,0,left arc search for finish
+10.985,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.46,1.45,33.91,0,0,left arc search for finish
+11.019,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.55,1.54,33.8,0,0,left arc search for finish
+11.052,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.57,1.56,33.77,0,0,left arc search for finish
+11.086,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.76,1.75,33.78,0,0,left arc search for finish
+11.12,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.75,1.75,33.84,0,0,left arc search for finish
+11.154,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.76,1.75,33.93,0,0,left arc search for finish
+11.188,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.74,1.73,33.63,0,0,left arc search for finish
+11.222,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,2.07,2.06,34.4,0,0,left arc search for finish
+11.255,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.76,1.76,33.36,0,0,left arc search for finish
+11.289,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,2.01,2.0,33.76,0,0,left arc search for finish
+11.323,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.76,1.76,33.44,0,0,left arc search for finish
+11.357,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,2.14,2.13,34.38,0,0,left arc search for finish
+11.39,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.66,1.66,33.07,0,0,left arc search for finish
+11.424,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.87,1.86,33.86,0,0,left arc search for finish
+11.458,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.57,1.56,33.68,0,0,left arc search for finish
+11.492,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.54,1.53,33.97,0,0,left arc search for finish
+11.526,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.76,1.76,34.02,0,0,left arc search for finish
+11.559,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.58,1.57,33.81,0,0,left arc search for finish
+11.593,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.63,1.63,33.6,0,0,left arc search for finish
+11.627,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.57,1.57,33.67,0,0,left arc search for finish
+11.66,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.53,1.52,33.59,0,0,left arc search for finish
+11.695,S2_ARC_TO_BE,3,be,160.0,1459,1528,2,0.65,0.08,,,,,,0,,1.83,1.82,34.25,0,0,left arc search for finish
+11.729,S2_ARC_TO_BE,3,be,160.0,1466,1528,2,0.65,0.08,,,,,,0,,1.91,1.9,34.09,1,0,arc toward finish
+11.762,S2_ARC_TO_BE,3,be,160.0,1472,1528,2,0.65,0.08,,,,,,0,,1.89,1.88,33.86,1,0,arc toward finish
+11.796,S3_APPROACH_BE,3,be,160.0,1478,1524,2,0.65,0.08,,,,,,0,,2.18,2.17,33.93,1,0,approach blue finish buoy
+11.83,S3_APPROACH_BE,3,be,160.0,1484,1520,2,0.65,0.08,,,,,,0,,1.6,1.6,33.44,1,0,approach blue finish buoy
+11.864,S3_APPROACH_BE,3,be,160.0,1490,1520,2,0.65,0.08,,,,,,0,,1.92,1.91,34.16,1,0,approach blue finish buoy
+11.898,S3_APPROACH_BE,3,be,160.0,1496,1520,2,0.65,0.08,,,,,,0,,1.93,1.93,33.8,1,0,approach blue finish buoy
+11.931,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.9,1.89,33.64,1,0,approach blue finish buoy
+11.965,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.59,1.59,33.53,1,0,approach blue finish buoy
+11.999,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.44,1.43,33.74,1,0,approach blue finish buoy
+12.033,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.6,1.59,34.02,1,0,approach blue finish buoy
+12.066,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.49,1.49,33.72,1,0,approach blue finish buoy
+12.101,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.91,1.9,34.25,1,0,approach blue finish buoy
+12.134,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.36,1.36,33.33,1,0,approach blue finish buoy
+12.168,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.44,1.43,33.79,1,0,approach blue finish buoy
+12.201,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.34,1.34,33.65,1,0,approach blue finish buoy
+12.236,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.93,1.92,34.5,1,0,approach blue finish buoy
+12.269,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.44,1.43,33.24,1,0,approach blue finish buoy
+12.303,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.61,1.6,33.85,1,0,approach blue finish buoy
+12.336,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.34,1.34,33.44,1,0,approach blue finish buoy
+12.371,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.42,1.41,34.21,1,0,approach blue finish buoy
+12.404,S3_APPROACH_BE,3,be,160.00000381469727,1500,1520,2,0.65,0.08,,,,,,0,,1.38,1.37,33.62,1,0,approach blue finish buoy
+12.439,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.87,1.86,34.27,1,0,approach blue finish buoy
+12.472,S3_APPROACH_BE,3,be,160.0,1500,1520,2,0.65,0.08,,,,,,0,,1.98,1.97,33.86,1,0,approach blue finish buoy
+12.506,S3_CONTACT_STOP,3,be,,1500,1526,,0.65,0.08,,,,,,0,,1.46,1.45,33.54,1,0,finish contact confirmed
+12.54,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.46,1.46,33.66,1,0,finish contact push
+12.573,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.45,1.44,33.82,1,0,finish contact push
+12.607,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.47,1.46,33.59,1,0,finish contact push
+12.641,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.47,1.46,33.91,1,0,finish contact push
+12.675,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.49,1.48,33.72,1,0,finish contact push
+12.709,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.8,1.79,33.98,1,0,finish contact push
+12.743,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.22,2.21,34.06,1,0,finish contact push
+12.776,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.79,1.79,33.21,1,0,finish contact push
+12.81,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.36,2.35,34.52,1,0,finish contact push
+12.844,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.8,1.79,33.51,1,0,finish contact push
+12.878,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.98,1.97,34.05,1,0,finish contact push
+12.912,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.79,1.78,33.56,1,0,finish contact push
+12.946,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.8,1.79,34.04,1,0,finish contact push
+12.98,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.81,1.8,33.98,1,0,finish contact push
+13.013,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.79,1.79,33.88,1,0,finish contact push
+13.048,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.79,1.79,34.09,1,0,finish contact push
+13.081,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.78,1.78,33.65,1,0,finish contact push
+13.115,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.08,2.07,34.13,1,0,finish contact push
+13.149,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.92,1.91,33.71,1,0,finish contact push
+13.183,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.27,2.23,34.28,1,0,finish contact push
+13.217,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.8,1.79,33.21,1,0,finish contact push
+13.251,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.12,2.12,34.26,1,0,finish contact push
+13.284,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.47,1.46,33.34,1,0,finish contact push
+13.319,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.06,2.05,34.62,1,0,finish contact push
+13.352,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.47,1.47,32.93,1,0,finish contact push
+13.385,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.5,1.5,33.55,1,0,finish contact push
+13.419,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.45,1.44,33.56,1,0,finish contact push
+13.452,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.47,1.46,33.65,1,0,finish contact push
+13.487,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.47,1.47,34.07,1,0,finish contact push
+13.521,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.52,1.52,34.12,1,0,finish contact push
+13.555,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.02,2.01,34.39,1,0,finish contact push
+13.589,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.9,1.89,33.56,1,0,finish contact push
+13.622,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.11,2.1,33.85,1,0,finish contact push
+13.656,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.85,1.85,33.37,1,0,finish contact push
+13.69,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,2.29,2.28,34.09,1,0,finish contact push
+13.723,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.63,1.62,33.31,1,0,finish contact push
+13.757,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.96,1.95,34.19,1,0,finish contact push
+13.791,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.51,1.5,33.4,1,0,finish contact push
+13.825,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.66,1.65,33.89,1,0,finish contact push
+13.858,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.54,1.53,33.42,1,0,finish contact push
+13.892,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.9,1.89,34.28,1,0,finish contact push
+13.926,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.61,1.6,33.42,1,0,finish contact push
+13.959,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.52,1.52,33.54,1,0,finish contact push
+13.993,S3_CONTACT_STOP,3,,,1500,1530,,0.65,0.08,,,,,,0,,1.61,1.6,33.77,1,0,finish contact push
+14.027,DONE,3,,,1500,1500,,0.65,0.08,,,,,,0,,1.52,1.51,33.86,1,0,finish push complete
