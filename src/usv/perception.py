@@ -27,8 +27,20 @@ class OpenVinoDetector:
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
         source_height, source_width = frame.shape[:2]
-        resized = cv2.resize(frame, (self.input_size, self.input_size))
-        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        scale = min(self.input_size / source_width, self.input_size / source_height)
+        resized_width = max(1, round(source_width * scale))
+        resized_height = max(1, round(source_height * scale))
+        resized = cv2.resize(frame, (resized_width, resized_height))
+        pad_left = (self.input_size - resized_width) // 2
+        pad_top = (self.input_size - resized_height) // 2
+        letterboxed = np.full(
+            (self.input_size, self.input_size, 3), 114, dtype=np.uint8
+        )
+        letterboxed[
+            pad_top:pad_top + resized_height,
+            pad_left:pad_left + resized_width,
+        ] = resized
+        rgb = cv2.cvtColor(letterboxed, cv2.COLOR_BGR2RGB)
         tensor = np.transpose(rgb, (2, 0, 1))[None].astype(np.float32) / 255.0
         raw = np.asarray(self.compiled({self.input_port: tensor})[self.output_port])
         predictions = raw.squeeze()
@@ -38,9 +50,7 @@ class OpenVinoDetector:
             predictions = predictions.T
         if predictions.shape[1] != 4 + len(CLASS_NAMES):
             raise ValueError(f"Expected 9 values per candidate, got {predictions.shape}")
-
         boxes, scores, classes = [], [], []
-        scale_x, scale_y = source_width / self.input_size, source_height / self.input_size
         for row in predictions:
             class_scores = row[4:]
             if np.nanmax(class_scores) > 1.0 or np.nanmin(class_scores) < 0.0:
@@ -50,10 +60,19 @@ class OpenVinoDetector:
             if score < self.confidence:
                 continue
             center_x, center_y, box_width, box_height = map(float, row[:4])
-            left = max(0, int((center_x - box_width / 2) * scale_x))
-            top = max(0, int((center_y - box_height / 2) * scale_y))
-            boxes.append([left, top, min(source_width - left, max(1, int(box_width * scale_x))),
-                          min(source_height - top, max(1, int(box_height * scale_y)))])
+            left = max(0.0, min(source_width,
+                                (center_x - box_width / 2 - pad_left) / scale))
+            top = max(0.0, min(source_height,
+                               (center_y - box_height / 2 - pad_top) / scale))
+            right = max(0.0, min(source_width,
+                                 (center_x + box_width / 2 - pad_left) / scale))
+            bottom = max(0.0, min(source_height,
+                                  (center_y + box_height / 2 - pad_top) / scale))
+            x1, y1 = int(np.floor(left)), int(np.floor(top))
+            x2, y2 = int(np.ceil(right)), int(np.ceil(bottom))
+            if x2 <= x1 or y2 <= y1:
+                continue
+            boxes.append([x1, y1, x2 - x1, y2 - y1])
             scores.append(score)
             classes.append(class_id)
 

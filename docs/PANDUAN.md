@@ -8,7 +8,11 @@ Sistem terdiri dari konfigurasi (`config.py` dan `config/default.yaml`), deteksi
 
 ## 2. Model OpenVINO
 
-Model `best_int8_openvino_model/best.xml` adalah YOLO26n INT8. Metadata model menetapkan urutan kelas `be`, `bg`, `bk`, `br`, `sy`, input 1×3×512×512, dan output 1×9×5376. Perception me-resize frame, mengubah BGR ke RGB, menormalkan piksel, menjalankan inferensi CPU, membaca xywh dan lima skor, menerapkan confidence threshold serta NMS per kelas, lalu memetakan box kembali ke dimensi frame sumber.
+Model `best_int8_openvino_model/best.xml` adalah YOLO26n INT8. Metadata model menetapkan urutan kelas `be`, `bg`, `bk`, `br`, `sy`, input 1×3×512×512, dan output 1×9×5376. Perception mempertahankan rasio aspek dengan letterbox (padding abu-abu), mengubah salinan BGR ke RGB, menormalkan piksel, menjalankan inferensi CPU, membaca xywh dan lima skor, menerapkan confidence minimum 0.75 serta NMS per kelas dengan IoU 0.40, lalu memetakan box dari area letterbox ke dimensi frame sumber. Confidence 0.75 mengurangi deteksi lemah; NMS IoU yang lebih rendah menekan lebih agresif kotak-kotak yang bertumpang-tindih. Backend HSV tidak memakai kedua ambang model ini.
+
+Catatan validasi `video/lintasan.mp4`: pada sampel 109 frame, confidence 0.75 hanya menghasilkan 12 deteksi (11 merah, 1 hitam, tanpa hijau); gate tidak dapat dikenali dengan ambang ini. Jangan aktifkan aktuator dengan setelan ini sebelum validasi ulang pada kamera/video misi. Ini mengindikasikan model/rekaman perlu kalibrasi atau pelatihan ulang, bukan sekadar mengubah warna tampilan.
+
+Preprocessing inferensi tidak mengubah warna frame tampilan atau rekaman: konversi BGR→RGB hanya dilakukan pada salinan input model. Statistik video sumber dan hasil beranotasi menunjukkan cast hangat sudah ada di sumber; jika citra langsung kamera berbeda, periksa white balance kamera/pengaturan warna pemutar. Overlay hanya menggambar panel, garis, dan label.
 
 Jika ekspor model berubah, cek ulang urutan kelas, dimensi input/output, aktivasi score, dan skala box. Jangan hanya mengandalkan nama file. Berkas XML memerlukan berkas bobot BIN yang cocok. Arsip `.zip` harus diekstrak terlebih dahulu.
 

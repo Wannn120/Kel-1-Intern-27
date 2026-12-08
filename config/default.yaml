@@ -15,8 +15,9 @@ camera:
   focal_reference_width: 640
 model:
   xml: best_int8_openvino_model/best.xml
-  confidence: 0.35
-  nms_iou: 0.45
+  # Abaikan prediksi di bawah 75%; NMS 0.40 menekan box tumpang-tindih.
+  confidence: 0.75
+  nms_iou: 0.40
   input_size: 512
 perception:
   backend: openvino
