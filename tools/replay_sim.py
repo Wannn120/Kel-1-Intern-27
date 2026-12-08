@@ -16,6 +16,7 @@ from usv.overlay import FpsCounter, draw_overlay
 from usv.perception import OpenVinoDetector
 from usv.progress import ProgressReporter
 from usv.tracking import ObjectTracker
+from usv.video_output import create_h264_mp4_writer
 from usv.zones import classify_x
 
 
@@ -26,9 +27,9 @@ def main() -> int:
     parser.add_argument("--backend", choices=("openvino", "hsv"))
     parser.add_argument("--output", type=Path, default=Path("output/replay"))
     parser.add_argument("--display", action="store_true",
-                        help="Show the annotated replay in a window (q exits)")
+                        help="Preview the annotated replay live in a window (q exits); combine with --save-video to save it too")
     parser.add_argument("--save-video", action="store_true",
-                        help="Write the annotated replay to <output>/annotated.mp4")
+                        help="Write the annotated replay to <output>/annotated.mp4 (can run together with --display)")
     parser.add_argument("--video-output", type=Path,
                         help="Explicit annotated video path (implies --save-video)")
     args = parser.parse_args()
@@ -143,11 +144,8 @@ def main() -> int:
                     if args.save_video:
                         if video_writer is None:
                             height, width = frame.shape[:2]
-                            video_writer = cv2.VideoWriter(
-                                str(annotated_path), cv2.VideoWriter_fourcc(*"mp4v"),
-                                fps, (width, height))
-                            if not video_writer.isOpened():
-                                raise RuntimeError(f"Unable to create annotated video: {annotated_path}")
+                            video_writer = create_h264_mp4_writer(
+                                annotated_path, fps, (width, height))
                         video_writer.write(frame)
                     if args.display:
                         cv2.imshow("USV video replay - q exits", frame)

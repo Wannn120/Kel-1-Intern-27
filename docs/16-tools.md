@@ -8,7 +8,8 @@ campuran status. Baris progres menyebut pekerjaan aktif, hitungan frame/log
 atau durasi, serta konteks seperti label HSV dan state misi.
 
 ### `tools/record_video.py`
-Merekam kamera ke MP4 (`--camera -1` scan 0..9, `--seconds 0` = sampai `q`).
+Merekam kamera ke MP4 H.264/AVC (`--camera -1` scan 0..9, `--seconds 0` =
+sampai `q`). Membutuhkan OpenCV FFmpeg dengan encoder H.264.
 Status terminal menunjukkan pencarian kamera, setup encoder, durasi/frame
 rekaman, dan lokasi file akhir. Hanya mengakses kamera; tidak ada aktuator.
 
@@ -29,8 +30,8 @@ Opsi tampilan/uji:
 
 - `--display` : tampilkan replay beranotasi (HUD sama dengan kamera live; `q`
   keluar).
-- `--save-video` : tulis `<output>/annotated.mp4` berisi HUD (garis tengah,
-  garis error kiri/kanan, target + error, box + jarak, FPS, state, PWM).
+- `--save-video` : tulis `<output>/annotated.mp4` H.264/AVC berisi HUD (garis
+  tengah, garis error kiri/kanan, target + error, box + jarak, FPS, state, PWM).
 - `--video-output PATH` : path video beranotasi eksplisit (menyiratkan
   `--save-video`).
 - `summary.json` menambah field `annotated_video`.

@@ -97,8 +97,10 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     gate_confirm_frames = config["mission"].get("gate_near_confirm_frames", 3)
     if not isinstance(gate_confirm_frames, int) or isinstance(gate_confirm_frames, bool) or gate_confirm_frames < 1:
         raise ValueError("mission.gate_near_confirm_frames must be a positive integer")
-    if not isinstance(config["mission"].get("gate_pair_straddle_center", True), bool):
-        raise ValueError("mission.gate_pair_straddle_center must be true or false")
+    for key in ("black_near_confirm_frames", "black_exit_confirm_frames"):
+        confirm_frames = config["mission"].get(key, 3)
+        if not isinstance(confirm_frames, int) or isinstance(confirm_frames, bool) or confirm_frames < 1:
+            raise ValueError(f"mission.{key} must be a positive integer")
     if not 0 <= config["hsv"]["roi_top_ratio"] < 1:
         raise ValueError("hsv.roi_top_ratio must be in [0, 1)")
     if not 0 < config["hsv"]["maximum_area_ratio"] <= 1:

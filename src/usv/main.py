@@ -20,6 +20,7 @@ from usv.progress import ProgressReporter
 from usv.safety import SafetyMonitor
 from usv.tracking import ObjectTracker
 from usv.types import VehicleTelemetry
+from usv.video_output import create_h264_mp4_writer
 from usv.zones import classify_x
 
 
@@ -427,8 +428,8 @@ def main() -> int:
                         video_path = log_dir / (log_path.stem + ".mp4")
                         height, width = frame.shape[:2]
                         writer_fps = getattr(camera_stream, "fps", config["camera"]["fps"])
-                        video_writer = cv2.VideoWriter(str(video_path), cv2.VideoWriter_fourcc(*"mp4v"),
-                                                       writer_fps, (width, height))
+                        video_writer = create_h264_mp4_writer(
+                            video_path, writer_fps, (width, height))
                     video_writer.write(frame)
                 if not args.no_display:
                     cv2.imshow("USV mission", frame)

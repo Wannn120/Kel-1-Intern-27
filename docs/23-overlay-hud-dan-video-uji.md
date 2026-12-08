@@ -76,7 +76,7 @@ abu terang, `sy` kuning.
 - HUD digambar pada blok yang sama dengan penyimpanan video, jadi aktif bila
   jendela ditampilkan (`--no-display` tidak dipakai) **atau** video disimpan.
 - `--save-video` memaksa `safety.save_video: true` untuk satu run dan menulis
-  `output/logs/run_*.mp4` berisi frame beranotasi.
+  `output/logs/run_*.mp4` berisi frame beranotasi, dikodekan H.264/AVC.
 - FPS HUD memakai `FpsCounter`; FPS penulis video memakai FPS stream
   (`VideoFileFrames.fps`) atau `camera.fps` untuk kamera.
 - `distances` dihitung dengan `distance.detection_distances` hanya untuk
@@ -86,8 +86,13 @@ abu terang, `sy` kuning.
 
 ## 23.4 Integrasi di `tools/replay_sim.py`
 
-- `--display` menampilkan replay beranotasi (tekan `q` untuk berhenti).
-- `--save-video` menulis `<output>/annotated.mp4`.
+- `--display` menampilkan preview replay beranotasi secara langsung (tekan `q`
+  untuk berhenti); opsi ini dapat dipakai bersamaan dengan `--save-video`.
+- `--save-video` menulis `<output>/annotated.mp4` dengan codec H.264/AVC
+  (`avc1`, pixel format YUV420p) agar kompatibel dengan pemutar umum. Jika
+  OpenCV tidak menyediakan encoder H.264, replay berhenti dengan pesan error
+  yang menyarankan OpenCV FFmpeg dengan encoder tersebut; codec tidak diam-diam
+  diganti.
 - `--video-output PATH` memilih path video beranotasi (menyiratkan
   `--save-video`).
 - `summary.json` menambah field `annotated_video` (atau `null`).
@@ -101,8 +106,10 @@ abu terang, `sy` kuning.
 python tools\replay_sim.py --video video\lintasan.mp4 --backend hsv `
     --output output\replay --save-video
 
-# Video uji sambil menonton HUD (q keluar)
-python tools\replay_sim.py --video video\lintasan.mp4 --backend hsv --display
+# Preview HUD langsung sambil menyimpan MP4, CSV, dan ringkasan.
+# Tekan q untuk berhenti lebih awal; output/ tidak dilacak Git.
+python tools\replay_sim.py --video video\lintasan.mp4 --backend openvino `
+    --output output\replay-openvino-live --display --save-video
 
 # Webcam sebagai pengganti video: uji deteksi/jarak/arah, tanpa aktuator
 python -m usv.main --camera 0 --backend hsv

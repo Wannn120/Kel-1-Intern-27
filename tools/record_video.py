@@ -4,6 +4,7 @@ from pathlib import Path
 import cv2
 
 from usv.progress import ProgressReporter
+from usv.video_output import create_h264_mp4_writer
 
 
 def open_camera(index: int, width: int, height: int, fps: float):
@@ -40,10 +41,11 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     height, width = first_frame.shape[:2]
     progress.stage(f"Menyiapkan encoder MP4 {width}x{height} @ {args.fps:g} FPS")
-    writer = cv2.VideoWriter(str(args.output), cv2.VideoWriter_fourcc(*"mp4v"), args.fps, (width, height))
-    if not writer.isOpened():
+    try:
+        writer = create_h264_mp4_writer(args.output, args.fps, (width, height))
+    except (RuntimeError, ValueError):
         capture.release()
-        raise RuntimeError(f"Unable to create video writer: {args.output}")
+        raise
     frames = 0
     try:
         progress.stage("Merekam video; tekan q untuk berhenti")

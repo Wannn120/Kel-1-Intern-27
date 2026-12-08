@@ -179,11 +179,11 @@ Seluruh urutan pekerjaan dikendalikan oleh Finite State Machine (FSM). Pada satu
 
 1\.  Dari seluruh buoy bg dan br yang terdeteksi, pilih pasangan paling dekat. Kedekatan dapat diperkirakan dari bounding box terbesar atau posisi titik bawah bounding box yang paling rendah di frame; objek yang jauh tidak dipakai sebagai gate aktif.
 
-2\.  Jika bg dan br terlihat bersamaan, hitung x\_mid \= (x\_bg \+ x\_br) / 2\. Sistem mengarahkan x\_mid ke titik tengah frame, yaitu 256 px. Pasangan hanya dianggap valid bila x\_bg \< 256 \< x\_br.
+2\.  Jika bg dan br terlihat bersamaan dengan bg di kiri br, hitung x\_mid \= (x\_bg \+ x\_br) / 2\. Sistem mengarahkan x\_mid ke titik tengah frame, yaitu 256 px, agar kapal melewati celah gate meskipun pasangan belum mengapit pusat gambar.
 
 3\.  Jika hanya bg yang terlihat, posisi bg dijaga mendekati 236 px. Jika hanya br yang terlihat, posisi br dijaga mendekati 276 px. Aturan satu buoy ini merupakan mode sementara sampai pasangan gate kembali terdeteksi.
 
-4\.  Gate dianggap terlewati ketika pasangan buoy sebelumnya telah mencapai ambang dekat (GATE\_NEAR\_H), kemudian kedua buoy tidak terdeteksi selama N frame berturut-turut. Lockout waktu minimum antar-gate mencegah satu gate dihitung dua kali akibat perubahan deteksi.
+4\.  Pasangan gate aktif dilacak terpisah dari gate berikutnya. Gate dianggap terlewati ketika pasangan aktif mencapai ambang dekat (GATE\_NEAR\_H), kemudian pasangan itu tidak terdeteksi selama N frame berturut-turut; buoy gate berikutnya boleh tetap terlihat. Lockout waktu minimum antar-gate mencegah satu gate dihitung dua kali akibat perubahan deteksi.
 
 **B. Melewati buoy hitam dari kanan (Stage 2\)**
 
@@ -239,7 +239,7 @@ Sistem memeriksa kesiapan kamera, Pixhawk, baterai, GPS, dan geofence sebelum AR
 
 **8.2 Logika Navigasi Tiga Gate**
 
-Pada setiap iterasi, sistem mengambil frame terbaru dan mencari pasangan bg–br. Jika keduanya terlihat, titik tengah pasangan diarahkan ke pusat frame. Jika hanya satu buoy yang terlihat, buoy tersebut menjadi acuan sementara. Gate dihitung terlewati setelah objek mencapai ambang dekat dan kedua buoy hilang selama N frame.
+Pada setiap iterasi, sistem mengambil frame terbaru dan mencari pasangan bg–br dengan bg di kiri br. Jika keduanya terlihat, titik tengah pasangan diarahkan ke pusat frame. Jika hanya satu buoy yang terlihat, buoy tersebut menjadi acuan sementara. Pasangan aktif dilacak terpisah; gate dihitung terlewati setelah pasangan itu mencapai ambang dekat dan hilang selama N frame, tanpa menunggu gate lain ikut hilang.
 
 ![][image8]
 

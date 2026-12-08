@@ -31,7 +31,21 @@ def test_default_config_includes_distance_sync_and_reverse_options():
     assert config["control"]["reverse_enabled"] is False
     assert config["mission"]["buoy_real_height_m"]["be"] > 0
     assert config["mission"]["gate_near_confirm_frames"] == 3
+    assert config["mission"]["black_near_confirm_frames"] == 3
+    assert config["mission"]["black_exit_confirm_frames"] == 3
 
+
+def test_black_confirmation_frame_settings_must_be_positive_integers(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["mission"]["black_exit_confirm_frames"] = 0
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="black_exit_confirm_frames"):
+        load_config(config_path)
 
 def test_overlay_files_override_base_config(tmp_path):
     import yaml

@@ -1,7 +1,0 @@
-elapsed_s,from_state,to_state,reason
-6.096,S1_GATES,S2_APPROACH_BK,gate 3/3 cleared
-8.258,S2_APPROACH_BK,S2_PASS_BK,black buoy close; lock heading
-10.288,S2_PASS_BK,S2_ARC_TO_BE,black buoy cleared left; begin left arc
-11.883,S2_ARC_TO_BE,S3_APPROACH_BE,blue finish confirmed after arc
-12.626,S3_APPROACH_BE,S3_CONTACT_STOP,finish buoy contact confirmed
-14.145,S3_CONTACT_STOP,DONE,finish push complete

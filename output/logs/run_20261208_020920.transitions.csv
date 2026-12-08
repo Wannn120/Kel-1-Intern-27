@@ -1,2 +1,0 @@
-elapsed_s,from_state,to_state,reason
-1.219,S1_GATES,SAFE_STOP,mission timeout

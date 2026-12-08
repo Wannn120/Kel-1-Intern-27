@@ -281,7 +281,8 @@ def test_square_focus_is_measured_inside_the_target():
     frame = np.random.default_rng(42).integers(0, 256, (511, 511, 3), dtype=np.uint8)
     frame[100:180, 100:180] = 127
     square = Detection("sy", 0.95, 100, 100, 80, 80)
-    assert mission._square_sharpness(frame, square) is None
+    sharpness = mission._square_sharpness(frame, square)
+    assert sharpness is not None and sharpness < config["mission"]["square_min_sharpness"]
 
 def test_recovery_coast_is_level_one_and_keeps_last_target():
     monitor = SafetyMonitor(safety_config())

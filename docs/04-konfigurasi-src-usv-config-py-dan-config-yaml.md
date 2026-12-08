@@ -25,7 +25,7 @@ proses**; tidak menulis YAML/parameter.
 | mavlink | channel kemudi/throttle 1–8; `operator_override_channel` 1–18 dan beda dari channel kemudi/throttle; `telemetry_history_size ≥ 2`; `telemetry_sync_tolerance_s ≥ 0` |
 | speed | envelope `minimum_pwm`/`maximum_pwm` di dalam limit throttle; `finish_push_pwm` di dalam envelope |
 | safety | `minimum_battery_pct` 0–100; `coast_s < hold_s < search_s < return_s`; `frame_timeout_s`, `stall_timeout_s`, `gps_loss_timeout_s` > 0; `max_hdop ≥ 0` |
-| mission | `gate_pair_straddle_center` boolean; `gate_min_distance_m`, `black_pass_distance_m`, `*_distance_m` ≥ 0; `use_metric_distance` boolean; tinggi buoy > 0 |
+| mission | `gate_min_distance_m`, `black_pass_distance_m`, `*_distance_m` ≥ 0; `use_metric_distance` boolean; tinggi buoy > 0 |
 | camera | `exposure` angka atau null; `horizontal_fov_deg` (0,180); `focal_length_px` > 0 atau null; `focal_reference_width` > 0 |
 | hsv | `roi_top_ratio` [0,1); `maximum_area_ratio` (0,1]; `bright_v`/`max_mean_v` 0–255; `max_bright_fraction` 0–1; `max_rejected_s` > 0; tiap label punya ≥1 rentang HSV valid dalam batas OpenCV |
 | reverse | bila `reverse_enabled`: `1000 ≤ reverse_pwm < throttle_pwm_stop`; `reverse_pulse_s` > 0; `reverse_attempts ≥ 1` |

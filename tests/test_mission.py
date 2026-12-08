@@ -9,8 +9,10 @@ def config():
         "mission": {"gates_required": 1, "gate_near_height_ratio": 0.1, "gate_near_confirm_frames": 1,
                     "gate_missing_frames": 2,
                     "gate_lockout_s": 0, "gate_single_green_x": 236, "gate_single_red_x": 276,
-                    "black_buoy_target_x": 230, "black_near_height_ratio": 0.2, "black_pass_s": 1,
-                    "black_exit_x_ratio": 0.15, "black_arc_steer_bias": -0.25,
+                    "black_buoy_target_x": 230, "black_near_height_ratio": 0.2,
+                    "black_near_confirm_frames": 3, "black_pass_s": 1,
+                    "black_exit_x_ratio": 0.15, "black_exit_confirm_frames": 3,
+                    "black_arc_steer_bias": -0.25,
                     "black_heading_hold_gain": 0.35, "arc_search_heading_deg": 120,
                     "search_timeout_s": 8, "search_sweep_period_s": 2, "search_sweep_fraction": 0.25,
                     "blue_confirm_frames": 2, "finish_push_s": 1,
@@ -62,6 +64,72 @@ def test_gate_near_requires_consecutive_fresh_detections():
     assert decision.state == MissionState.S2_APPROACH_BK
 
 
+def test_gate_counts_active_pair_clear_while_next_gate_remains_visible():
+    cfg = config()
+    cfg["mission"]["gate_missing_frames"] = 2
+    controller = MissionController(cfg)
+    ready(controller)
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+    active_pair = [
+        Detection("bg", 0.9, 180, 100, 30, 80),
+        Detection("br", 0.9, 300, 100, 30, 80),
+    ]
+    next_pair = [
+        Detection("bg", 0.8, 25, 30, 20, 25),
+        Detection("br", 0.8, 450, 30, 20, 25),
+    ]
+
+    controller.step(active_pair + next_pair, frame, now=1.0)
+    controller.step(next_pair, frame, now=1.1)
+    decision = controller.step(next_pair, frame, now=1.2)
+
+    assert controller.gates_passed == 1
+    assert decision.state == MissionState.S2_APPROACH_BK
+
+
+def test_gate_target_stays_on_active_pair_when_another_pair_is_visible():
+    controller = MissionController(config())
+    ready(controller)
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+    active_pair = [
+        Detection("bg", 0.9, 100, 100, 20, 30),
+        Detection("br", 0.9, 250, 100, 20, 30),
+    ]
+    next_pair = [
+        Detection("bg", 0.9, 30, 30, 60, 60),
+        Detection("br", 0.9, 400, 30, 60, 60),
+    ]
+
+    initial = controller.step(active_pair, frame, now=1.0)
+    decision = controller.step(next_pair, frame, now=1.1)
+
+    assert decision.target_x == initial.target_x
+
+
+def test_gate_target_limits_jumps_when_switching_to_next_pair():
+    cfg = config()
+    cfg["mission"]["gates_required"] = 3
+    cfg["mission"]["gate_missing_frames"] = 1
+    controller = MissionController(cfg)
+    ready(controller)
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+    active_pair = [
+        Detection("bg", 0.9, 80, 100, 30, 30),
+        Detection("br", 0.9, 250, 100, 30, 30),
+    ]
+    next_pair = [
+        Detection("bg", 0.9, 300, 30, 30, 30),
+        Detection("br", 0.9, 400, 30, 30, 30),
+    ]
+
+    initial = controller.step(active_pair, frame, now=1.0)
+    controller.gate_was_near = True
+    controller.step(next_pair, frame, now=1.1)
+    decision = controller.step(next_pair, frame, now=1.2)
+
+    assert np.isclose(decision.target_x, initial.target_x + frame.shape[1] * 0.1)
+
+
 def test_invalid_gate_order_is_not_counted():
     controller = MissionController(config())
     ready(controller)
@@ -94,8 +162,9 @@ def test_arc_state_holds_left_arc_until_blue_finish_visible():
 
     searching = controller.step([], frame, now=1)
     assert searching.state == MissionState.S2_ARC_TO_BE
-    assert searching.target_x == 255.5
-    assert searching.steer_bias < 0
+    assert searching.target_x == 191.625
+    assert searching.steer_bias == 0.0
+    assert searching.target_label == "left-waypoint"
 
     blue = Detection("be", 0.9, 380, 200, 40, 40)
     tracked = controller.step([blue], frame, now=2)
@@ -137,6 +206,104 @@ def test_pass_black_heading_hold_uses_steering_bias_without_visual_target():
     assert decision.state == MissionState.S2_PASS_BK
     assert decision.target_x is None
     assert decision.steer_bias > 0
+
+
+def test_confirmed_black_dropout_uses_left_waypoint_until_arc_starts():
+    cfg = config()
+    controller = MissionController(cfg)
+    controller.state = MissionState.S2_PASS_BK
+    controller.state_started_at = 0
+    controller.started_at = 0
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+
+    controller.step([], frame, now=0.5)
+    controller.step([], frame, now=0.6)
+    waypoint = controller.step([], frame, now=0.7)
+    assert waypoint.state == MissionState.S2_PASS_BK
+    assert waypoint.target_label == "left-waypoint"
+    assert waypoint.target_x < frame.shape[1] / 2
+    assert waypoint.reason == "bk clear; turn left toward sy/be"
+
+    arc = controller.step([], frame, now=1.1)
+    assert arc.state == MissionState.S2_ARC_TO_BE
+    assert arc.target_label == "left-waypoint"
+    assert arc.target_x < frame.shape[1] / 2
+
+
+def test_bounded_finish_search_keeps_left_waypoint_and_tracks_be_when_seen():
+    controller = MissionController(config())
+    controller.state = MissionState.SEARCH
+    controller.state_started_at = 0
+    controller.started_at = 0
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+
+    searching = controller.step([], frame, now=1)
+    assert searching.target_label == "left-waypoint"
+    assert searching.target_x < frame.shape[1] / 2
+
+    blue = Detection("be", 0.9, 380, 200, 40, 40)
+    tracking = controller.step([blue], frame, now=2)
+    assert tracking.target_label == "be"
+    assert tracking.target_x == blue.center_x
+
+
+def test_black_approach_targets_clear_path_to_right_of_buoy():
+    controller = MissionController(config())
+    controller.state = MissionState.S2_APPROACH_BK
+    controller.state_started_at = 0
+    controller.started_at = 0
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+    black = Detection("bk", 0.9, 350, 100, 40, 20)
+
+    decision = controller.step([black], frame, now=0.1)
+
+    assert decision.target_x == 395.5
+    assert decision.target_x > black.center_x
+    assert decision.target_label == "bk-pass-right"
+
+
+def test_black_obstacle_pass_requires_confirmed_near_and_clear_frames():
+    cfg = config()
+    cfg["mission"]["black_near_height_ratio"] = 0.08
+    controller = MissionController(cfg)
+    controller.state = MissionState.S2_APPROACH_BK
+    controller.state_started_at = 0
+    controller.started_at = 0
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    black = Detection("bk", 0.9, 20, 30, 20, 9)
+
+    controller.step([black], frame, now=0.1)
+    controller.step([black], frame, now=0.2)
+    assert controller.state == MissionState.S2_APPROACH_BK
+    controller.step([black], frame, now=0.3)
+    assert controller.state == MissionState.S2_PASS_BK
+
+    controller.step([], frame, now=0.8)
+    controller.step([], frame, now=1.2)
+    assert controller.state == MissionState.S2_PASS_BK
+    controller.step([], frame, now=1.4)
+    assert controller.state == MissionState.S2_ARC_TO_BE
+
+
+def test_square_photo_burst_keeps_sharp_frame_when_other_frames_are_blurry(tmp_path):
+    cfg = config()
+    cfg["mission"]["photo_directory"] = str(tmp_path)
+    cfg["mission"]["square_max_aspect_error"] = 0.9
+    controller = MissionController(cfg)
+    controller.start(now=0)
+    square = Detection("sy", 0.9, 100, 100, 80, 44)
+    blurry = np.zeros((511, 511, 3), dtype=np.uint8)
+    sharp = np.zeros_like(blurry)
+    sharp[100:144, 100:180] = np.random.default_rng(42).integers(
+        0, 256, (44, 80, 3), dtype=np.uint8)
+
+    controller._maybe_capture_square(blurry, square, [square])
+    controller._maybe_capture_square(sharp, square, [square])
+    captured = controller._maybe_capture_square(blurry, square, [square])
+
+    assert captured is True
+    assert controller.photo_taken is True
+    assert len(list(tmp_path.glob("photo_sy_*.jpg"))) == 2
 
 
 def test_finish_contact_can_be_confirmed_from_bottom_frame_edge():
@@ -278,14 +445,14 @@ def test_done_is_terminal_and_does_not_flip_to_timeout():
     assert decision.stop is True
 
 
-def test_gate_pair_off_center_uses_nearer_single_buoy_anchor():
+def test_gate_pair_off_center_targets_its_midpoint():
     controller = MissionController(config())
     ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     green = Detection("bg", 0.9, 330, 200, 40, 60)
     red = Detection("br", 0.9, 400, 200, 50, 70)
     decision = controller.step([green, red], frame, now=1)
-    assert decision.target_x == controller.config["gate_single_red_x"] * 511 / 511
+    assert decision.target_x == (green.center_x + red.center_x) / 2
 
 
 def test_gate_clear_waits_for_gps_displacement_when_available():
@@ -294,6 +461,10 @@ def test_gate_clear_waits_for_gps_displacement_when_available():
     controller.config["gate_min_distance_m"] = 1.0
     controller.gate_was_near = True
     controller.gate_missing_frames = 1
+    controller.active_gate_pair = (
+        Detection("bg", 0.9, 180, 100, 30, 80),
+        Detection("br", 0.9, 300, 100, 30, 80),
+    )
     controller.last_gate_position = (0.0, 0.0)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
     decision = controller.step([], frame, now=10, gps_position=(0.0, 0.0))
