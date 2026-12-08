@@ -8,7 +8,7 @@ Mode default adalah dry-run; program tidak pernah ARM atau mengubah mode autopil
 
 ## Setup
 
-Python 3.10+ disarankan. Dari PowerShell di folder `Utama`:
+Python 3.10+ disarankan. Dari folder `Intern-BUV`:
 
 ```powershell
 py -3.10 -m venv .venv
@@ -25,14 +25,14 @@ Linux: buat/aktifkan venv dengan `python3 -m venv .venv` dan `source .venv/bin/a
 ```powershell
 python -m pytest -q
 python -m usv.main --dry-run
-python -m usv.main --video .\data\uji_kolam.mp4 --dry-run
-python -m usv.main --video .\data\uji_kolam.mp4 --backend hsv --save-video
+python -m usv.main --video .\video\lintasan.mp4 --dry-run
+python -m usv.main --video .\video\lintasan.mp4 --backend hsv --save-video
 python -m usv.main --camera 0 --backend hsv
-python tools\replay_sim.py --video .\data\uji_kolam.mp4 --output .\output\replay
+python tools\replay_sim.py --video .\video\lintasan.mp4 --output .\output\replay
 python tools\replay_sim.py --video .\video\lintasan.mp4 --backend hsv --output .\output\replay --save-video
 python tools\replay_sim.py --video .\video\lintasan.mp4 --backend hsv --display
 python tools\pid_tuner.py --logs .\output\replay\replay.csv .\output\logs\run_a.csv .\output\logs\run_b.csv
-python tools\hsv_calibrator.py --video .\data\uji_kolam.mp4 --label br
+python tools\hsv_calibrator.py --video .\video\lintasan.mp4 --label br
 python tools\record_video.py --camera -1 --output .\data\kolam.mp4 --seconds 60
 python -m usv.main --check-connection
 python -m usv.main --check-connection --connection tcp:127.0.0.1:5762
@@ -55,4 +55,65 @@ Hanya setelah pemeriksaan dan uji SITL/bench:
 python -m usv.main --enable-actuators --sitl
 ```
 
-Contoh tersebut hanya untuk SITL ArduRover lokal yang sudah dijalankan di Mission Planner. Untuk Pixhawk fisik, jangan pakai `--sitl`; aktifkan output hanya setelah channel dan PWM aktual diverifikasi. Dokumentasi setup, alur setiap modul, port, tuning kecepatan, pengujian Mission Planner, keterbatasan, dan troubleshooting: [docs/PANDUAN.md](docs/PANDUAN.md). Dokumentasi lengkap seluruh kode dipecah per bagian menjadi file bernomor `docs/01-*.md` … `docs/23-*.md` dengan daftar isi di [docs/README.md](docs/README.md) (setiap modul, kelas, fungsi, konfigurasi, alur data, dan pemetaan ke perencanaan). HUD dan video uji beranotasi dijelaskan di [docs/23-overlay-hud-dan-video-uji.md](docs/23-overlay-hud-dan-video-uji.md).
+Contoh tersebut hanya untuk SITL ArduRover lokal yang sudah dijalankan di Mission Planner. Untuk Pixhawk fisik, jangan pakai `--sitl`; aktifkan output hanya setelah channel dan PWM aktual diverifikasi.
+
+Dokumentasi setup, alur setiap modul, port, tuning kecepatan, pengujian Mission Planner, keterbatasan, dan troubleshooting: [docs/PANDUAN.md](docs/PANDUAN.md). Dokumentasi lengkap seluruh kode dipecah per bagian menjadi file bernomor `docs/01-*.md` … `docs/23-*.md` dengan daftar isi di [docs/README.md](docs/README.md) (setiap modul, kelas, fungsi, konfigurasi, alur data, dan pemetaan ke perencanaan). HUD dan video uji beranotasi dijelaskan di [docs/23-overlay-hud-dan-video-uji.md](docs/23-overlay-hud-dan-video-uji.md).
+
+## Branching dan kolaborasi tim
+
+Repo ini menggunakan strategi branching per fitur sehingga tugas mudah dibagi dan dipelihara.
+
+### Struktur branch
+
+| Branch | Tanggung jawab |
+|---|---|
+| `main` | Kode terintegrasi, siap digabung. Hanya menerima hasil merge dari branch fitur. |
+| `feature/perception` | `src/usv/perception.py`, `src/usv/color_perception.py` |
+| `feature/tracking` | `src/usv/tracking.py`, `src/usv/zones.py` |
+| `feature/mission` | `src/usv/mission.py` |
+| `feature/control` | `src/usv/control.py` |
+| `feature/safety` | `src/usv/safety.py` |
+| `feature/overlay` | `src/usv/overlay.py` (HUD, FPS, overlay video uji) |
+| `feature/config` | `src/usv/config.py`, `config/*.yaml` |
+| `feature/tools` | `tools/replay_sim.py`, `tools/pid_tuner.py` |
+| `feature/docs` | `docs/*.md` (dokumentasi per modul) |
+
+Semua branch fitur dibuat dari `main` dan otomatis menyimpan semua file dasar dari main. **Itu tidak berarti semua file harus diedit.** Setiap anggota tim hanya mengedit dan commit file-file yang menjadi tanggung jawab branchnya.
+
+### Alur kerja anggota tim (CMD)
+
+```cmd
+:: Clone repo (sekali saja)
+cd /d D:\Project
+git clone https://github.com/Wannn120/Kel-1-Intern-27.git Intern-BUV
+cd Intern-BUV
+
+:: Set nama dan email (satu kali)
+git config --global user.name "Nama Kamu"
+git config --global user.email "email@kamu.com"
+
+:: Pindah ke branch tanggung jawab
+git checkout feature/control
+git pull origin feature/control
+
+:: Edit hanya file milik kamu (jangan sentuh file orang lain)
+notepad src\usv\control.py
+
+:: Commit hanya file yang diubah
+git add src\usv\control.py
+git commit -m "control: perbaiki PD steering gate"
+git push origin feature/control
+```
+
+### Gabung fitur ke main (setelah selesai)
+
+```cmd
+git checkout main
+git pull origin main
+git merge feature/control
+git push origin main
+```
+
+Atau buat **Pull Request** di GitHub: pilih branch fitur → tujuan `main` → review → merge.
+
+Jangan `git push --force` ke `main` kecuali kamu yakin. `main` adalah branch default dan terlindungi; semua perubahan harus melalui branch fitur + PR/merge.
