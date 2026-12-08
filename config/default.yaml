@@ -15,9 +15,9 @@ camera:
   focal_reference_width: 640
 model:
   xml: best_int8_openvino_model/best.xml
-  # Abaikan prediksi di bawah 75%; NMS 0.40 menekan box tumpang-tindih.
-  confidence: 0.75
-  nms_iou: 0.40
+  # Samakan dengan contoh Ultralytics: confidence 0.10 dan IoU NMS default 0.70.
+  confidence: 0.10
+  nms_iou: 0.70
   input_size: 512
 perception:
   backend: openvino

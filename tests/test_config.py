@@ -23,8 +23,8 @@ def test_default_config_loads_split_hsv_and_failsafe_files():
 
 def test_default_config_includes_distance_sync_and_reverse_options():
     config = load_config()
-    assert config["model"]["confidence"] == 0.75
-    assert config["model"]["nms_iou"] == 0.40
+    assert config["model"]["confidence"] == 0.10
+    assert config["model"]["nms_iou"] == 0.70
     assert config["camera"]["horizontal_fov_deg"] > 0
     assert config["mavlink"]["telemetry_sync_tolerance_s"] >= 0
     assert config["mission"]["use_metric_distance"] is False

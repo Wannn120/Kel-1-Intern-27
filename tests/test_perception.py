@@ -33,8 +33,8 @@ def _detector_for_box(confidence=0.9):
 
     detector = object.__new__(OpenVinoDetector)
     detector.input_size = input_size
-    detector.confidence = 0.75
-    detector.nms_iou = 0.40
+    detector.confidence = 0.10
+    detector.nms_iou = 0.70
     detector.input_port = 0
     detector.output_port = 1
     detector.compiled = FakeCompiledModel(output)
@@ -64,7 +64,7 @@ def test_openvino_preprocessing_preserves_colors_and_letterbox_coordinates():
 
 
 def test_openvino_confidence_threshold_filters_lower_scores():
-    detector, _ = _detector_for_box(confidence=0.74)
+    detector, _ = _detector_for_box(confidence=0.09)
 
     detections = detector.detect(np.zeros((720, 1228, 3), dtype=np.uint8))
 
