@@ -3,6 +3,8 @@ from pathlib import Path
 
 import cv2
 
+from usv.progress import ProgressReporter
+
 
 def open_camera(index: int, width: int, height: int, fps: float):
     candidates = range(10) if index < 0 else (index,)
@@ -32,24 +34,34 @@ def main() -> int:
     if args.width <= 0 or args.height <= 0 or args.fps <= 0 or args.seconds < 0:
         parser.error("width, height, and fps must be positive; seconds cannot be negative")
 
+    progress = ProgressReporter()
+    progress.stage("Mencari kamera dan membaca frame awal")
     capture, first_frame = open_camera(args.camera, args.width, args.height, args.fps)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     height, width = first_frame.shape[:2]
+    progress.stage(f"Menyiapkan encoder MP4 {width}x{height} @ {args.fps:g} FPS")
     writer = cv2.VideoWriter(str(args.output), cv2.VideoWriter_fourcc(*"mp4v"), args.fps, (width, height))
     if not writer.isOpened():
         capture.release()
         raise RuntimeError(f"Unable to create video writer: {args.output}")
     frames = 0
     try:
+        progress.stage("Merekam video; tekan q untuk berhenti")
         started = cv2.getTickCount()
         frame = first_frame
         while True:
             writer.write(frame)
             frames += 1
+            elapsed = (cv2.getTickCount() - started) / cv2.getTickFrequency()
+            progress.update(
+                "Perekaman",
+                min(elapsed, args.seconds) if args.seconds else elapsed,
+                args.seconds or None,
+                f"{frames} frame",
+            )
             cv2.imshow("USV camera recording - q to stop", frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
-            elapsed = (cv2.getTickCount() - started) / cv2.getTickFrequency()
             if args.seconds and elapsed >= args.seconds:
                 break
             ok, frame = capture.read()
@@ -59,6 +71,7 @@ def main() -> int:
         writer.release()
         capture.release()
         cv2.destroyAllWindows()
+    progress.finish(f"Perekaman selesai: {frames} frame disimpan ke {args.output.resolve()}")
     print(f"Saved {frames} frames to {args.output}")
     return 0
 

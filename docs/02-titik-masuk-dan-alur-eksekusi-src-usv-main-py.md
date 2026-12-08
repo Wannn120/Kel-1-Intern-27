@@ -4,6 +4,12 @@
 
 `main()` adalah satu-satunya titik masuk. Urutan kerjanya:
 
+Tahap startup (konfigurasi, koneksi, kamera, detektor, preflight) dan loop
+operasi melaporkan progres berkala ke terminal. Saat misi berjalan, status
+menyertakan elapsed time, state, hitungan gate, jumlah deteksi, recovery level,
+loop FPS dan alasan aksi terakhir. Pembaruan dibatasi agar tidak memenuhi
+terminal setiap frame.
+
 1. **Parsing argumen** (`argparse`):
    - `--config` : path YAML alternatif.
    - `--camera` : index kamera; default `camera.index` (`auto` = scan 0..9).

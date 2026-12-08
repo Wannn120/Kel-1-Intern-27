@@ -14,6 +14,7 @@ from usv.distance import detection_distances
 from usv.mission import MissionController
 from usv.overlay import FpsCounter, draw_overlay
 from usv.perception import OpenVinoDetector
+from usv.progress import ProgressReporter
 from usv.tracking import ObjectTracker
 from usv.zones import classify_x
 
@@ -31,9 +32,11 @@ def main() -> int:
     parser.add_argument("--video-output", type=Path,
                         help="Explicit annotated video path (implies --save-video)")
     args = parser.parse_args()
+    progress = ProgressReporter()
     if args.video_output is not None:
         args.save_video = True
 
+    progress.stage("Membaca konfigurasi dan menyiapkan sumber video")
     config = load_config(args.config)
     if args.backend:
         config["perception"]["backend"] = args.backend
@@ -43,13 +46,18 @@ def main() -> int:
     fps = capture.get(cv2.CAP_PROP_FPS)
     if not fps or fps <= 0:
         fps = config["camera"]["fps"]
+    total_frames_estimate = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+    progress.stage(f"Video siap: {fps:.2f} FPS, "
+                   f"{total_frames_estimate or 'durasi tidak diketahui'} frame")
     if config["perception"]["backend"] == "openvino":
         model_path = Path(config["model"]["xml"])
         if not model_path.is_absolute():
             model_path = PROJECT_ROOT / model_path
+        progress.stage(f"Memuat model OpenVINO di CPU: {model_path}")
         detector = OpenVinoDetector(model_path, config["model"]["input_size"],
                                     config["model"]["confidence"], config["model"]["nms_iou"])
     else:
+        progress.stage("Menyiapkan detektor HSV")
         detector = HSVColorDetector(config)
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -67,6 +75,10 @@ def main() -> int:
     annotated_path = args.video_output or (args.output / "annotated.mp4")
     if args.save_video:
         annotated_path.parent.mkdir(parents=True, exist_ok=True)
+    if args.save_video:
+        progress.stage(f"Video anotasi akan disimpan ke {annotated_path.resolve()}")
+    progress.stage("Memproses frame: deteksi -> tracking -> FSM -> kontrol")
+    stopped_early = False
     try:
         with csv_path.open("w", newline="", encoding="utf-8") as log_file:
             logger = csv.writer(log_file)
@@ -96,6 +108,13 @@ def main() -> int:
                                  "" if decision.distance_m is None else round(decision.distance_m, 2)])
                 states[decision.state.value] += 1
                 total_frames += 1
+                progress.update(
+                    "Frame",
+                    total_frames,
+                    total_frames_estimate or None,
+                    f"state={decision.state.value}, gate={mission.gates_passed}/"
+                    f"{config['mission']['gates_required']}, deteksi={len(fresh)}",
+                )
                 if args.display or args.save_video:
                     zone_scale = frame.shape[1] / config["control"]["frame_width"]
                     zone = None
@@ -127,10 +146,13 @@ def main() -> int:
                             video_writer = cv2.VideoWriter(
                                 str(annotated_path), cv2.VideoWriter_fourcc(*"mp4v"),
                                 fps, (width, height))
+                            if not video_writer.isOpened():
+                                raise RuntimeError(f"Unable to create annotated video: {annotated_path}")
                         video_writer.write(frame)
                     if args.display:
                         cv2.imshow("USV video replay - q exits", frame)
                         if cv2.waitKey(1) & 0xFF == ord("q"):
+                            stopped_early = True
                             break
     finally:
         capture.release()
@@ -172,6 +194,11 @@ def main() -> int:
     }
     summary_path = args.output / "summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    progress.finish(
+        f"Replay {'dihentikan pengguna' if stopped_early else 'selesai'}: "
+        f"{total_frames} frame, state akhir {mission.state.value}; "
+        f"hasil di {args.output.resolve()}"
+    )
     print(json.dumps(summary, indent=2))
     return 0
 

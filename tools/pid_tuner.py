@@ -1,7 +1,10 @@
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
+
+from usv.progress import ProgressReporter
 
 
 def _number(row: dict[str, str], key: str) -> float | None:
@@ -87,8 +90,13 @@ def main() -> int:
     args = parser.parse_args()
     if args.center_x <= 0 or args.steering_min >= args.steering_max or args.gates_required < 1:
         parser.error("center-x must be positive, steering limits ordered, and gates-required at least 1")
-    reports = [analyze_log(path, args.center_x, args.steering_min,
-                           args.steering_max, args.gates_required) for path in args.logs]
+    progress = ProgressReporter(stream=sys.stderr)
+    progress.stage(f"Menganalisis {len(args.logs)} file log")
+    reports = []
+    for index, path in enumerate(args.logs, start=1):
+        progress.update("Log", index, len(args.logs), path.name, force=True)
+        reports.append(analyze_log(path, args.center_x, args.steering_min,
+                                   args.steering_max, args.gates_required))
     ranked = sorted(reports, key=lambda report: (
         not report["completed"],
         report["safe_stopped"],
@@ -98,10 +106,12 @@ def main() -> int:
     result = {"ranking_basis": "successful completion, no SAFE_STOP, shortest observed finish time, then tracking error",
               "reports": ranked}
     rendered = json.dumps(result, indent=2)
-    print(rendered)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
+        progress.stage(f"Laporan JSON disimpan ke {args.output.resolve()}")
+    progress.finish("Analisis selesai; menampilkan peringkat run berdasarkan hasil yang terukur")
+    print(rendered)
     return 0
 
 

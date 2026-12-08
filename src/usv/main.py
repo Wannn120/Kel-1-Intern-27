@@ -16,6 +16,7 @@ from usv.hardware import LatestFrameCamera, MavlinkLink, VideoFileFrames, open_c
 from usv.mission import MissionController
 from usv.overlay import FpsCounter, draw_overlay
 from usv.perception import OpenVinoDetector
+from usv.progress import ProgressReporter
 from usv.safety import SafetyMonitor
 from usv.tracking import ObjectTracker
 from usv.types import VehicleTelemetry
@@ -52,6 +53,7 @@ def main() -> int:
     parser.add_argument("--save-video", action="store_true",
                         help="Save the annotated camera/replay feed to output/logs/run_*.mp4")
     args = parser.parse_args()
+    progress = ProgressReporter()
     if args.video and args.enable_actuators:
         parser.error("--video cannot be combined with --enable-actuators")
     if args.dry_run and args.enable_actuators:
@@ -63,6 +65,7 @@ def main() -> int:
     if args.sitl and args.connection and (
             not args.connection.startswith("tcp:") or not args.connection.endswith(":5762")):
         parser.error("--sitl accepts only a TCP SITL endpoint on port 5762")
+    progress.stage("Memuat dan memvalidasi konfigurasi")
     config = load_config(args.config)
     if args.sitl:
         apply_sitl_profile(config)
@@ -76,8 +79,10 @@ def main() -> int:
         parser.error("actuators are locked until verified RC channels/PWM are recorded and mavlink.mapping_confirmed is true")
 
     if args.check_connection:
+        progress.stage("Mencari MAVLink dan menunggu heartbeat autopilot (baca-saja)")
         link = MavlinkLink(config["mavlink"])
         try:
+            progress.stage("Mengumpulkan heartbeat, GPS, baterai, RC input, dan output servo")
             if args.sitl and (link.autopilot_id != 3 or link.vehicle_type_id not in (10, 11)):
                 raise RuntimeError("SITL endpoint is not reporting an ArduPilot Rover/Boat heartbeat")
             telemetry = link.collect_diagnostics()
@@ -90,6 +95,7 @@ def main() -> int:
                   f"HDOP: {telemetry.hdop}; battery: {telemetry.battery_remaining_pct}%")
             print(f"RC input PWM: {telemetry.rc_channels or 'not received'}")
             print(f"Servo output PWM: {telemetry.servo_outputs or 'not received'}")
+            progress.finish("Pemeriksaan koneksi selesai; tidak ada perintah aktuator dikirim")
         finally:
             link.close()
         return 0
@@ -98,6 +104,7 @@ def main() -> int:
         print("Dry-run: aktuator nonaktif dan tampilan grafis dimatikan.")
     camera_index = None
     if args.video:
+        progress.stage(f"Membuka sumber video: {args.video}")
         capture = cv2.VideoCapture(args.video)
         if not capture.isOpened():
             reason = f"Tidak dapat membuka video: {args.video}"
@@ -105,6 +112,7 @@ def main() -> int:
             raise RuntimeError(reason)
     else:
         index = args.camera if args.camera is not None else config["camera"]["index"]
+        progress.stage(f"Mencari kamera (pilihan: {index})")
         try:
             capture, camera_index = open_camera(
                 index, config["camera"]["width"], config["camera"]["height"],
@@ -120,9 +128,11 @@ def main() -> int:
             model_path = Path(config["model"]["xml"])
             if not model_path.is_absolute():
                 model_path = PROJECT_ROOT / model_path
+            progress.stage(f"Memuat model OpenVINO di CPU: {model_path}")
             detector = OpenVinoDetector(model_path, config["model"]["input_size"],
                                         config["model"]["confidence"], config["model"]["nms_iou"])
         else:
+            progress.stage("Menyiapkan detektor HSV")
             detector = HSVColorDetector(config)
     except Exception as error:
         capture.release()
@@ -143,6 +153,7 @@ def main() -> int:
             reconnect_attempts=reconnect_attempts,
             reconnect_delay_s=config["camera"].get("reconnect_delay_s", 0.5),
         )
+    progress.stage("Menunggu frame kamera pertama untuk pemeriksaan awal")
     first_frame = camera_stream.read(config["safety"]["frame_timeout_s"])
     if not first_frame[0]:
         camera_stream.close()
@@ -154,6 +165,7 @@ def main() -> int:
     safety = SafetyMonitor(config)
     link = None
     if args.enable_actuators:
+        progress.stage("Membuka MAVLink dan memeriksa preflight keselamatan")
         print("Aktuator aktif. Pastikan area aman; ARM harus dilakukan manual di Mission Planner/RC.")
         try:
             link = MavlinkLink(config["mavlink"])
@@ -171,6 +183,12 @@ def main() -> int:
             raise RuntimeError(reason)
         deadline = time.monotonic() + config["safety"]["preflight_timeout_s"]
         while True:
+            progress.update(
+                "Preflight",
+                config["safety"]["preflight_timeout_s"] - max(0.0, deadline - time.monotonic()),
+                config["safety"]["preflight_timeout_s"],
+                "menunggu heartbeat/GPS/baterai/geofence",
+            )
             telemetry = link.poll_telemetry()
             failures = safety.check_preflight(telemetry)
             if not failures:
@@ -185,6 +203,7 @@ def main() -> int:
                 raise RuntimeError("Preflight gagal: " + reason)
             time.sleep(0.1)
         if not args.start and config["safety"]["require_operator_start"]:
+            progress.stage("Preflight lulus; menunggu operator menyatakan siap")
             input("Preflight lulus. Tekan Enter saat area aman dan operator siap... ")
         telemetry = link.poll_telemetry()
         safety.establish_home(telemetry)
@@ -194,6 +213,7 @@ def main() -> int:
                               config["control"]["throttle_pwm_stop"])
     mission.start()
     mission.mark_preflight(True, "")
+    progress.stage("Misi berjalan: kamera -> persepsi -> tracking -> FSM -> kontrol")
 
     log_dir = PROJECT_ROOT / config["safety"]["log_directory"]
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -215,6 +235,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, stop_signal)
     signal.signal(signal.SIGTERM, stop_signal)
     previous_time = time.monotonic()
+    mission_started_at = previous_time
     fps_counter = FpsCounter()
     pending_frame = None
     rejected_since = None
@@ -343,7 +364,24 @@ def main() -> int:
                 else:
                     link.send_rc(command.steering_pwm, command.throttle_pwm)
             else:
-                print(f"[{decision.state.value}] steer={command.steering_pwm} throttle={command.throttle_pwm} {decision.reason}")
+                progress.update(
+                    "Dry-run" if args.dry_run else "Run tanpa aktuator",
+                    now - mission_started_at,
+                    detail=f"state={decision.state.value}, gate={mission.gates_passed}/"
+                    f"{config['mission']['gates_required']}, deteksi={len(fresh_detections)}, "
+                    f"recovery={recovery.level}, steer={command.steering_pwm}, "
+                    f"throttle={command.throttle_pwm}, loop={1 / max(dt, 0.001):.1f} FPS, "
+                    f"aksi={decision.reason}",
+                )
+            if link:
+                progress.update(
+                    "Misi",
+                    now - mission_started_at,
+                    detail=f"state={decision.state.value}, gate={mission.gates_passed}/"
+                    f"{config['mission']['gates_required']}, deteksi={len(fresh_detections)}, "
+                    f"recovery={recovery.level}, loop={1 / max(dt, 0.001):.1f} FPS, "
+                    f"aksi={decision.reason}",
+                )
             logger.writerow([round(now - mission.started_at, 3), decision.state.value, mission.gates_passed,
                              decision.target_label or "", decision.target_x,
                              command.steering_pwm, command.throttle_pwm, target_zone,
@@ -423,6 +461,11 @@ def main() -> int:
                     transition.reason,
                 ])
         cv2.destroyAllWindows()
+    progress.finish(
+        f"Run selesai: state={mission.state.value}, gate={mission.gates_passed}/"
+        f"{config['mission']['gates_required']}, foto_sy={'ya' if mission.photo_taken else 'tidak'}; "
+        f"log {log_path}"
+    )
     return 0
 
 

@@ -5,6 +5,7 @@ import numpy as np
 
 from usv.config import load_config
 from usv.hardware import open_camera
+from usv.progress import ProgressReporter
 
 
 def main() -> int:
@@ -15,12 +16,16 @@ def main() -> int:
     parser.add_argument("--label", choices=("be", "bg", "bk", "br", "sy"), required=True)
     parser.add_argument("--config")
     args = parser.parse_args()
+    progress = ProgressReporter()
+    progress.stage("Memuat konfigurasi kalibrasi HSV")
     config = load_config(args.config)
     if args.video:
+        progress.stage(f"Membuka video: {args.video}")
         capture = cv2.VideoCapture(args.video)
         if not capture.isOpened():
             raise RuntimeError(f"Unable to open video: {args.video}")
     else:
+        progress.stage(f"Membuka kamera index {args.camera}")
         capture = open_camera(args.camera, config["camera"]["width"],
                               config["camera"]["height"], config["camera"]["fps"])
 
@@ -32,6 +37,11 @@ def main() -> int:
     ):
         cv2.createTrackbar(name, window, value, maximum, lambda _: None)
 
+    frame_count = 0
+    progress.stage(
+        f"Kalibrasi aktif untuk label {args.label}; sesuaikan trackbar, "
+        "tekan p untuk mencetak rentang, q untuk selesai"
+    )
     try:
         while True:
             ok, frame = capture.read()
@@ -41,14 +51,22 @@ def main() -> int:
                     continue
                 raise RuntimeError("Camera stopped producing frames")
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+            frame_count += 1
             lower = np.array([cv2.getTrackbarPos(name, window) for name in ("H low", "S low", "V low")])
             upper = np.array([cv2.getTrackbarPos(name, window) for name in ("H high", "S high", "V high")])
             mask = cv2.inRange(hsv, lower, upper)
             masked = cv2.bitwise_and(frame, frame, mask=mask)
+            progress.update(
+                "Kalibrasi",
+                frame_count,
+                int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) if args.video else None,
+                f"label={args.label}, mask={np.count_nonzero(mask) / mask.size:.1%}",
+            )
             cv2.imshow(window, frame)
             cv2.imshow(f"{args.label} mask", masked)
             key = cv2.waitKey(1) & 0xFF
             if key == ord("p"):
+                progress.stage(f"Rentang kandidat {args.label} (salin ke config/hsv_ranges.yaml)")
                 print(f"{args.label}:")
                 print(f"  - lower: [{int(lower[0])}, {int(lower[1])}, {int(lower[2])}]")
                 print(f"    upper: [{int(upper[0])}, {int(upper[1])}, {int(upper[2])}]")
@@ -57,6 +75,7 @@ def main() -> int:
     finally:
         capture.release()
         cv2.destroyAllWindows()
+    progress.finish(f"Kalibrasi {args.label} selesai setelah {frame_count} frame")
     return 0
 
 
