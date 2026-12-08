@@ -94,6 +94,9 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         raise ValueError("safety.gps_loss_timeout_s must be positive")
     if safety.get("initial_target_timeout_s", 8.0) <= 0:
         raise ValueError("safety.initial_target_timeout_s must be positive")
+    gate_confirm_frames = config["mission"].get("gate_near_confirm_frames", 3)
+    if not isinstance(gate_confirm_frames, int) or isinstance(gate_confirm_frames, bool) or gate_confirm_frames < 1:
+        raise ValueError("mission.gate_near_confirm_frames must be a positive integer")
     if not isinstance(config["mission"].get("gate_pair_straddle_center", True), bool):
         raise ValueError("mission.gate_pair_straddle_center must be true or false")
     if not 0 <= config["hsv"]["roi_top_ratio"] < 1:

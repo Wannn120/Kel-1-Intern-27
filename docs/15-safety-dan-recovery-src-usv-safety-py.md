@@ -11,6 +11,8 @@ Dataclass: `RecoveryAction(target_x, speed_hint, stop, level, reason)` dan
 - `check_preflight(telemetry)` memeriksa heartbeat, GPS fix, HDOP, kesegaran
   GPS, baterai (wajib/segar/minimum), dan home untuk geofence.
 - `_gps_usable(telemetry)` = fix ≥ 3, GPS segar, lat/lon ada, HDOP ≤ batas.
+- Jika batas HDOP aktif, nilai HDOP yang hilang juga membuat GPS degraded;
+  deteksi stall hanya memakai kecepatan dari GPS yang memenuhi syarat tersebut.
 - `update_position(telemetry, now)` → GPS segar atau dead reckoning.
 - `gps_position(telemetry)` → GPS segar saja (untuk verifikasi).
 - `check_geofence(telemetry, now)` → grace vision-only saat GPS hilang

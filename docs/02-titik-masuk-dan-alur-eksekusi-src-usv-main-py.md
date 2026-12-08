@@ -41,7 +41,11 @@
    - prompt operator (kecuali `--start` atau `require_operator_start: false`),
    - `safety.establish_home` dari GPS aktual,
    - `link.start_background(...)` untuk service MAVLink 10 Hz.
-10. **`mission.start()`** dan buka CSV log `output/logs/run_*.csv`.
+10. **`mission.start()`**, tandai hasil preflight berhasil dengan
+    `mission.mark_preflight(True, "")`, lalu buka CSV log
+    `output/logs/run_*.csv`. Kegagalan preflight menghentikan startup sebelum
+    file log run dibuat, tetapi transisi `PREFLIGHT → ABORT` disimpan dalam
+    `output/logs/preflight_*.transitions.csv`.
 11. **Loop utama** (detail di bawah).
 12. **Shutdown** (`finally`): SAFE_STOP bila perlu, kirim netral, tutup link,
     kamera, video writer, CSV, tulis `run_*.transitions.csv`, tutup jendela.

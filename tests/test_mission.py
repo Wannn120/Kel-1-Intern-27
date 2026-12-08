@@ -6,7 +6,8 @@ from usv.types import Detection, MissionState
 
 def config():
     return {
-        "mission": {"gates_required": 1, "gate_near_height_ratio": 0.1, "gate_missing_frames": 2,
+        "mission": {"gates_required": 1, "gate_near_height_ratio": 0.1, "gate_near_confirm_frames": 1,
+                    "gate_missing_frames": 2,
                     "gate_lockout_s": 0, "gate_single_green_x": 236, "gate_single_red_x": 276,
                     "black_buoy_target_x": 230, "black_near_height_ratio": 0.2, "black_pass_s": 1,
                     "black_exit_x_ratio": 0.15, "black_arc_steer_bias": -0.25,
@@ -37,6 +38,26 @@ def test_gate_counts_after_near_pair_then_missing_frames():
     controller.step([Detection("bg", 0.9, 180, 100, 30, 80)], frame, now=2.5)
     controller.step([], frame, now=3)
     decision = controller.step([], frame, now=4)
+    assert controller.gates_passed == 1
+    assert decision.state == MissionState.S2_APPROACH_BK
+
+
+def test_gate_near_requires_consecutive_fresh_detections():
+    cfg = config()
+    cfg["mission"]["gate_near_confirm_frames"] = 3
+    controller = MissionController(cfg)
+    ready(controller)
+    frame = np.zeros((511, 511, 3), dtype=np.uint8)
+    pair = [Detection("bg", 0.9, 180, 100, 30, 80),
+            Detection("br", 0.9, 300, 100, 30, 80)]
+
+    controller.step(pair, frame, now=1.0)
+    controller.step(pair, frame, now=1.1)
+    assert controller.gate_was_near is False
+    controller.step(pair, frame, now=1.2)
+    assert controller.gate_was_near is True
+    controller.step([], frame, now=2.0)
+    decision = controller.step([], frame, now=3.0)
     assert controller.gates_passed == 1
     assert decision.state == MissionState.S2_APPROACH_BK
 

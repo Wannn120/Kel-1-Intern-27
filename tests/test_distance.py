@@ -10,6 +10,7 @@ def mission_config():
     return {
         "camera": {"horizontal_fov_deg": 60.0},
         "mission": {"gates_required": 1, "gate_near_height_ratio": 0.9,
+                    "gate_near_confirm_frames": 1,
                     "gate_missing_frames": 2, "gate_lockout_s": 0,
                     "gate_single_green_x": 236, "gate_single_red_x": 276,
                     "black_buoy_target_x": 230, "black_near_height_ratio": 0.9,

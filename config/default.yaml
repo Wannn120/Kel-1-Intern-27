@@ -92,6 +92,8 @@ control:
 mission:
   gates_required: 3
   gate_near_height_ratio: 0.18
+  # Require a fresh near-gate observation for consecutive frames before counting it.
+  gate_near_confirm_frames: 3
   gate_missing_frames: 5
   gate_lockout_s: 2.0
   # Verifikasi ganda: jarak GPS minimum antar-gate saat GPS tersedia.

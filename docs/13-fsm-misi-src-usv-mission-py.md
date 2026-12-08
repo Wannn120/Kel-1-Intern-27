@@ -24,7 +24,9 @@ black, posisi, dan daftar transisi.
 
 | State | Aksi | Transisi |
 | --- | --- | --- |
-| `S1_GATES` | Pilih pasangan gate terdekat; arahkan `x_mid` ke tengah bila mengapit pusat, jika tidak pakai acuan 236/276 px; hitung gate setelah dekat lalu hilang + lockout + verifikasi GPS | `gates_passed ≥ gates_required` → `S2_APPROACH_BK` |
+| `PREFLIGHT` | Menunggu hasil pemeriksaan perangkat dari `main.py`; tidak mengeluarkan perintah maju | preflight lulus → `S1_GATES`; gagal → `ABORT` |
+| `ABORT` | State terminal untuk preflight gagal | — |
+| `S1_GATES` | Pilih pasangan gate terdekat; arahkan `x_mid` ke tengah bila mengapit pusat, jika tidak pakai acuan 236/276 px; konfirmasi kondisi dekat dari deteksi fresh berturut-turut, lalu hitung setelah hilang + lockout + verifikasi GPS | `gates_passed ≥ gates_required` → `S2_APPROACH_BK` |
 | `S2_APPROACH_BK` | Jaga bk di `black_buoy_target_x` (230 px); simpan heading saat dekat (bbox atau metrik) | bk dekat → `S2_PASS_BK` |
 | `S2_PASS_BK` | Maju dengan heading hold; foto sy paralel | bk keluar kiri / hilang + waktu/jarak → `S2_ARC_TO_BE` |
 | `S2_ARC_TO_BE` | Busur kiri Ackermann; konfirmasi be; cek batas heading | be konfirmasi → `S3_APPROACH_BE`; heading melewati `arc_search_heading_deg` → `SEARCH` |
@@ -33,7 +35,9 @@ black, posisi, dan daftar transisi.
 | `S3_CONTACT_STOP` | Dorong `finish_push_s` | selesai → `DONE` |
 | `DONE` / `SAFE_STOP` | Berhenti (terminal) | — |
 
-`step(...)` juga menangani timeout misi (`safety.max_mission_s`) → `safe_stop`.
+`start()` mereset state run ke `PREFLIGHT`; `mark_preflight()` menetapkan hasil
+pemeriksaan dan memindahkan misi yang gagal ke `ABORT`. `step(...)` menangani
+timeout misi (`safety.max_mission_s`) → `safe_stop`.
 
 ---
 

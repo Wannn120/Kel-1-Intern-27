@@ -28,6 +28,7 @@ def test_default_config_includes_distance_sync_and_reverse_options():
     assert config["mission"]["use_metric_distance"] is False
     assert config["control"]["reverse_enabled"] is False
     assert config["mission"]["buoy_real_height_m"]["be"] > 0
+    assert config["mission"]["gate_near_confirm_frames"] == 3
 
 
 def test_overlay_files_override_base_config(tmp_path):

@@ -20,6 +20,7 @@ class MissionController:
         self.preflight_reason = ""
         self.gates_passed = 0
         self.gate_was_near = False
+        self.gate_near_confirmations = 0
         self.gate_missing_frames = 0
         self.last_gate_at = 0.0
         self.last_gate_position: tuple[float, float] | None = None
@@ -42,6 +43,7 @@ class MissionController:
         self.transitions.clear()
         self.gates_passed = 0
         self.gate_was_near = False
+        self.gate_near_confirmations = 0
         self.gate_missing_frames = 0
         self.last_gate_at = 0.0
         self.last_gate_position = None
@@ -207,6 +209,10 @@ class MissionController:
             pair = self._gate_pair(detections)
             green = self._largest(detections, "bg")
             red = self._largest(detections, "br")
+            fresh_detections = [item for item in detections if not item.tracked]
+            fresh_green = self._largest(fresh_detections, "bg")
+            fresh_red = self._largest(fresh_detections, "br")
+            fresh_pair = self._gate_pair(fresh_detections)
             gate_detection = None
             if pair is not None:
                 green, red = pair
@@ -223,7 +229,6 @@ class MissionController:
                         target = self.config["gate_single_green_x"] * width / 511
                     else:
                         target = self.config["gate_single_red_x"] * width / 511
-                self.gate_was_near |= max(green.height, red.height) / height >= self.config["gate_near_height_ratio"]
                 self.gate_missing_frames = 0
             elif green is not None and red is not None:
                 # Both buoys are visible but their left/right order is reversed.
@@ -240,7 +245,22 @@ class MissionController:
             else:
                 target = None
             distance = self._distance_to(gate_detection, frame)
-            self.gate_was_near |= self._metric_near(distance, "gate_near_distance_m")
+            if fresh_pair is not None:
+                fresh_gate_detection = max(fresh_pair, key=lambda item: item.height)
+            elif fresh_green is not None and fresh_red is not None:
+                fresh_gate_detection = None
+            else:
+                fresh_gate_detection = fresh_green or fresh_red
+            fresh_distance = self._distance_to(fresh_gate_detection, frame)
+            fresh_near = (fresh_gate_detection is not None and (
+                fresh_gate_detection.height / height >= self.config["gate_near_height_ratio"]
+                or self._metric_near(fresh_distance, "gate_near_distance_m")
+            ))
+            self.gate_near_confirmations = (
+                self.gate_near_confirmations + 1 if fresh_near else 0
+            )
+            if self.gate_near_confirmations >= self.config.get("gate_near_confirm_frames", 3):
+                self.gate_was_near = True
             if self.gate_was_near and green is None and red is None:
                 self.gate_missing_frames += 1
                 if (self.gate_missing_frames >= self.config["gate_missing_frames"]
@@ -259,6 +279,7 @@ class MissionController:
                     if gps_position is not None:
                         self.last_gate_position = gps_position
                     self.gate_was_near = False
+                    self.gate_near_confirmations = 0
                     self.gate_missing_frames = 0
                     if self.gates_passed >= self.config["gates_required"]:
                         self._transition(

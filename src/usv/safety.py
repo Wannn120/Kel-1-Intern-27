@@ -87,8 +87,8 @@ class SafetyMonitor:
             return False
         if telemetry.latitude is None or telemetry.longitude is None:
             return False
-        if (self.config["max_hdop"] > 0 and telemetry.hdop is not None
-                and telemetry.hdop > self.config["max_hdop"]):
+        if (self.config["max_hdop"] > 0
+                and (telemetry.hdop is None or telemetry.hdop > self.config["max_hdop"])):
             return False
         return True
 
@@ -141,8 +141,8 @@ class SafetyMonitor:
         return self.check_geofence(telemetry, now)
 
     def check_stall(self, throttle_pwm: int, telemetry: VehicleTelemetry, now: float) -> str | None:
-        speed_is_fresh = (telemetry.speed_mps is not None and telemetry.gps_age_s is not None
-                          and telemetry.gps_age_s <= self.config["telemetry_stale_s"])
+        speed_is_fresh = (telemetry.speed_mps is not None
+                          and self._gps_usable(telemetry))
         if (throttle_pwm < self.config["stall_throttle_pwm"] or not speed_is_fresh
                 or telemetry.speed_mps > self.config["stall_speed_mps"]):
             self.stall_started_at = None

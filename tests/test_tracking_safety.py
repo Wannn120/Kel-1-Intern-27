@@ -107,7 +107,7 @@ def test_preflight_checks_gps_and_battery_and_geofence():
     monitor.home = (0.0, 0.0)
     outside = VehicleTelemetry(heartbeat_ok=True, latitude=0.001, longitude=0.0,
                                gps_fix_type=3, battery_remaining_pct=80,
-                               gps_age_s=0.1, battery_age_s=0.1)
+                               hdop=1.0, gps_age_s=0.1, battery_age_s=0.1)
     assert monitor.check_geofence(outside) is not None
 
 
@@ -156,9 +156,23 @@ def test_preflight_rejects_bad_hdop():
     assert "GPS HDOP unavailable or above configured maximum" in monitor.check_preflight(telemetry)
 
 
+def test_runtime_gps_without_hdop_is_not_usable():
+    monitor = SafetyMonitor(safety_config())
+    telemetry = VehicleTelemetry(
+        heartbeat_ok=True, gps_fix_type=3, latitude=0.0, longitude=0.0,
+        hdop=None, gps_age_s=0.1, battery_remaining_pct=80, battery_age_s=0.1,
+    )
+    assert monitor.gps_position(telemetry) is None
+    assert monitor.check_geofence(telemetry, now=1.0) is None
+    assert monitor.gps_degraded_since == 1.0
+
+
 def test_stall_is_detected_only_after_sustained_throttle():
     monitor = SafetyMonitor(safety_config())
-    telemetry = VehicleTelemetry(speed_mps=0.0, gps_age_s=0.1)
+    telemetry = VehicleTelemetry(
+        speed_mps=0.0, gps_fix_type=3, latitude=0.0, longitude=0.0,
+        hdop=1.0, gps_age_s=0.1,
+    )
     assert monitor.check_stall(1580, telemetry, 1.0) is None
     assert monitor.check_stall(1580, telemetry, 5.9) is None
     assert monitor.check_stall(1580, telemetry, 6.1) is not None
@@ -170,7 +184,10 @@ def test_stall_reverse_pulse_is_bounded_then_stops_when_still_stuck():
     config["control"] = {"reverse_enabled": True, "reverse_pwm": 1450,
                          "reverse_pulse_s": 1.0, "reverse_attempts": 1}
     monitor = SafetyMonitor(config)
-    telemetry = VehicleTelemetry(speed_mps=0.0, gps_age_s=0.1)
+    telemetry = VehicleTelemetry(
+        speed_mps=0.0, gps_fix_type=3, latitude=0.0, longitude=0.0,
+        hdop=1.0, gps_age_s=0.1,
+    )
     assert monitor.stall_response(1580, telemetry, 1.0).stop is False
     first = monitor.stall_response(1580, telemetry, 6.1)
     assert first.reverse is True and first.throttle_pwm == 1450
@@ -179,6 +196,16 @@ def test_stall_reverse_pulse_is_bounded_then_stops_when_still_stuck():
     stopped = monitor.stall_response(1580, telemetry, 12.3)
     assert stopped.stop is True
     assert "SAFE_STOP" in stopped.reason
+
+
+def test_stall_detection_is_disabled_when_gps_quality_is_degraded():
+    monitor = SafetyMonitor(safety_config())
+    telemetry = VehicleTelemetry(
+        speed_mps=0.0, gps_fix_type=2, latitude=0.0, longitude=0.0,
+        hdop=1.0, gps_age_s=0.1,
+    )
+    assert monitor.check_stall(1580, telemetry, 1.0) is None
+    assert monitor.check_stall(1580, telemetry, 10.0) is None
 
 
 def test_large_centered_non_target_is_a_safe_stop():

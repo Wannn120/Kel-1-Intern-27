@@ -9,9 +9,10 @@
    thruster.
 3. **Waypoint Guided-mode tidak dipakai.** Misi dipandu buoy, bukan rute
    waypoint; tidak ada perintah waypoint ke autopilot.
-4. **PREFLIGHT bukan state FSM**, melainkan pemeriksaan di `main.py` sebelum
-   `mission.start()`. Perilakunya sama: tidak lanjut bila kamera/heartbeat/GPS/
-   baterai/geofence gagal.
+4. **Preflight direpresentasikan di FSM** sebagai `PREFLIGHT` dan `ABORT`.
+   Pemeriksaan perangkat dilakukan di `main.py`; hasil lulus menandai misi
+   siap, sedangkan kegagalan menghentikan startup dan dicatat di file transisi
+   preflight terpisah karena log run utama dibuka setelah pemeriksaan.
 5. **Jarak monokular adalah estimasi**, sensitif terhadap FOV/focal, pitch
    kamera, dan bagian buoy yang terlihat; default nonaktif
    (`mission.use_metric_distance: false`) sampai dikalibrasi.
@@ -28,6 +29,13 @@
     rencana; sebelumnya hanya mengirim netral.
 12. **Satu main thread** untuk persepsi/FSM/kontrol (kamera dan MAVLink punya
     thread sendiri), sesuai rencana awal.
+13. **Kecepatan adaptif bukan optimizer waktu finish.** Pengendali menurunkan
+    throttle menurut error, kedekatan objek, confidence, dan state. Tidak ada
+    klaim waktu tercepat tanpa perbandingan run yang aman dan setara.
+14. **Validasi hardware belum dilakukan oleh tes unit.** Model referensi Mission
+    Planner memakai differential thrust; ia tidak membuktikan dinamika kapal
+    Ackermann satu servo dan satu thruster. SITL, bench, serta uji air harus
+    dilakukan terpisah dengan pemetaan aktuator terverifikasi.
 
 ---
 

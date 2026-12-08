@@ -22,6 +22,17 @@ from usv.types import VehicleTelemetry
 from usv.zones import classify_x
 
 
+def _record_preflight_abort(log_dir: Path, reason: str) -> Path:
+    log_dir.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("preflight_%Y%m%d_%H%M%S")
+    path = log_dir / f"{stamp}_{time.time_ns() % 1_000_000_000:09d}.transitions.csv"
+    with path.open("w", newline="", encoding="utf-8") as transitions_file:
+        transitions_log = csv.writer(transitions_file)
+        transitions_log.writerow(["elapsed_s", "from_state", "to_state", "reason"])
+        transitions_log.writerow([0.0, "PREFLIGHT", "ABORT", reason])
+    return path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Vision-guided USV mission runner")
     parser.add_argument("--config")
@@ -89,23 +100,34 @@ def main() -> int:
     if args.video:
         capture = cv2.VideoCapture(args.video)
         if not capture.isOpened():
-            raise RuntimeError(f"Tidak dapat membuka video: {args.video}")
+            reason = f"Tidak dapat membuka video: {args.video}"
+            _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
+            raise RuntimeError(reason)
     else:
         index = args.camera if args.camera is not None else config["camera"]["index"]
-        capture, camera_index = open_camera(
-            index, config["camera"]["width"], config["camera"]["height"],
-            config["camera"]["fps"], return_index=True,
-            exposure=config["camera"].get("exposure"),
-        )
+        try:
+            capture, camera_index = open_camera(
+                index, config["camera"]["width"], config["camera"]["height"],
+                config["camera"]["fps"], return_index=True,
+                exposure=config["camera"].get("exposure"),
+            )
+        except Exception as error:
+            _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], str(error))
+            raise
 
-    if config["perception"]["backend"] == "openvino":
-        model_path = Path(config["model"]["xml"])
-        if not model_path.is_absolute():
-            model_path = PROJECT_ROOT / model_path
-        detector = OpenVinoDetector(model_path, config["model"]["input_size"],
-                                    config["model"]["confidence"], config["model"]["nms_iou"])
-    else:
-        detector = HSVColorDetector(config)
+    try:
+        if config["perception"]["backend"] == "openvino":
+            model_path = Path(config["model"]["xml"])
+            if not model_path.is_absolute():
+                model_path = PROJECT_ROOT / model_path
+            detector = OpenVinoDetector(model_path, config["model"]["input_size"],
+                                        config["model"]["confidence"], config["model"]["nms_iou"])
+        else:
+            detector = HSVColorDetector(config)
+    except Exception as error:
+        capture.release()
+        _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], str(error))
+        raise
     reconnect_attempts = config["camera"].get("reconnect_attempts", 3)
     if args.video:
         camera_stream = VideoFileFrames(capture, config["camera"]["fps"])
@@ -124,7 +146,9 @@ def main() -> int:
     first_frame = camera_stream.read(config["safety"]["frame_timeout_s"])
     if not first_frame[0]:
         camera_stream.close()
-        raise RuntimeError("Preflight gagal: kamera tidak menghasilkan frame baru")
+        reason = "Preflight gagal: kamera tidak menghasilkan frame baru"
+        _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
+        raise RuntimeError(reason)
     mission, controller = MissionController(config), AdaptiveController(config)
     tracker = ObjectTracker(config["mission"]["gate_missing_frames"])
     safety = SafetyMonitor(config)
@@ -133,15 +157,18 @@ def main() -> int:
         print("Aktuator aktif. Pastikan area aman; ARM harus dilakukan manual di Mission Planner/RC.")
         try:
             link = MavlinkLink(config["mavlink"])
-        except Exception:
+        except Exception as error:
             camera_stream.close()
             mission.mark_preflight(False, "MAVLink tidak dapat dibuka")
+            _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], str(error))
             raise
         if args.sitl and (link.autopilot_id != 3 or link.vehicle_type_id not in (10, 11)):
             link.close()
             camera_stream.close()
-            mission.mark_preflight(False, "SITL bukan ArduPilot Rover/Boat")
-            raise RuntimeError("SITL endpoint is not reporting an ArduPilot Rover/Boat heartbeat")
+            reason = "SITL endpoint is not reporting an ArduPilot Rover/Boat heartbeat"
+            mission.mark_preflight(False, reason)
+            _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
+            raise RuntimeError(reason)
         deadline = time.monotonic() + config["safety"]["preflight_timeout_s"]
         while True:
             telemetry = link.poll_telemetry()
@@ -152,8 +179,10 @@ def main() -> int:
                 link.send_rc(config["control"]["steering_pwm_center"], config["control"]["throttle_pwm_stop"])
                 link.close()
                 camera_stream.close()
-                mission.mark_preflight(False, "; ".join(failures))
-                raise RuntimeError("Preflight gagal: " + "; ".join(failures))
+                reason = "; ".join(failures)
+                mission.mark_preflight(False, reason)
+                _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
+                raise RuntimeError("Preflight gagal: " + reason)
             time.sleep(0.1)
         if not args.start and config["safety"]["require_operator_start"]:
             input("Preflight lulus. Tekan Enter saat area aman dan operator siap... ")
