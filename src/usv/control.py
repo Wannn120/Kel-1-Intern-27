@@ -32,7 +32,11 @@ class AdaptiveController:
         delta = self.control["kp"] * error + self.control["kd"] * derivative
         if self.control["steering_inverted"]:
             delta = -delta
-        steer = self.control["steering_pwm_center"] + 250 * delta
+        half_span = max(
+            1.0,
+            (self.control["steering_pwm_max"] - self.control["steering_pwm_min"]) / 2.0,
+        )
+        steer = self.control["steering_pwm_center"] + half_span * delta
         steer = max(self.control["steering_pwm_min"], min(self.control["steering_pwm_max"], steer))
 
         throttle = self.speed["cruise_pwm"]
@@ -44,7 +48,7 @@ class AdaptiveController:
             confidence = max(item.confidence for item in objects if not item.tracked) if any(
                 not item.tracked for item in objects) else max(item.confidence for item in objects)
             throttle -= (1.0 - confidence) * self.speed["low_confidence_slowdown"] * 100
-            if any(item.tracked for item in objects):
+            if all(item.tracked for item in objects):
                 throttle -= self.speed["low_confidence_slowdown"] * 100
         metric_start = self.control.get("metric_slowdown_start_m", 0.0)
         if decision.distance_m is not None and metric_start > 0:
