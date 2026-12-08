@@ -62,6 +62,12 @@ Dokumentasi setup, alur setiap modul, port, tuning kecepatan, pengujian Mission 
 ## Branching dan kolaborasi tim
 
 Repo ini menggunakan strategi branching per fitur sehingga tugas mudah dibagi dan dipelihara.
+Untuk pembagian kerja khusus tiga anggota (Orang 1–3), daftar kepemilikan file,
+branch tim, perintah test, dan langkah Pull Request ada di
+[rancangantugas.md](rancangantugas.md). Jika mengikuti pembagian tersebut,
+gunakan branch `team/orang-*` yang ditentukan di dokumen itu; tabel branch fitur
+di bawah adalah referensi pembagian per modul dan bukan branch yang harus
+digunakan bersamaan oleh anggota yang sama.
 
 ### Struktur branch
 
