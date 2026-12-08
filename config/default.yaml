@@ -71,16 +71,16 @@ control:
   zone_left_x: 230
   zone_center_x: 256
   zone_right_x: 280
-  kp: 0.65
-  kd: 0.08
+  kp: 0.95
+  kd: 0.12
   steering_pwm_center: 1500
-  steering_pwm_min: 1300
-  steering_pwm_max: 1700
+  steering_pwm_min: 1100
+  steering_pwm_max: 1900
   steering_inverted: false
   throttle_pwm_stop: 1500
   throttle_pwm_min: 1500
-  throttle_pwm_max: 1650
-  max_pwm_change_per_s: 180
+  throttle_pwm_max: 1850
+  max_pwm_change_per_s: 600
   max_steer_error_for_cruise: 0.20
   close_object_area_ratio: 0.16
   # Estimasi jarak monokular hanya menurunkan throttle bila > 0.
@@ -126,7 +126,7 @@ mission:
   black_pass_distance_m: 2.0
   black_exit_x_ratio: 0.15
   # Offset target kiri saat bk clear untuk mencari sy/be.
-  black_arc_steer_bias: -0.25
+  black_arc_steer_bias: -0.45
   # Gain koreksi heading selama kapal memutari bk.
   black_heading_hold_gain: 0.35
   blue_confirm_frames: 3
@@ -151,15 +151,15 @@ mission:
   obstacle_avoid_s: 2.0
   obstacle_avoid_fraction: 0.50
 speed:
-  minimum_pwm: 1520
-  cruise_pwm: 1580
-  maximum_pwm: 1650
+  minimum_pwm: 1560
+  cruise_pwm: 1680
+  maximum_pwm: 1850
   turn_slowdown: 0.35
   near_object_slowdown: 0.40
   low_confidence_slowdown: 0.25
   metric_near_slowdown: 0.25
-  black_pass_pwm: 1550
-  arc_pwm: 1540
-  finish_approach_pwm: 1540
-  finish_push_pwm: 1530
+  black_pass_pwm: 1630
+  arc_pwm: 1640
+  finish_approach_pwm: 1620
+  finish_push_pwm: 1600
 # Ambang safety berada di config/failsafe.yaml (overlay otomatis).
