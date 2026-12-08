@@ -22,6 +22,35 @@
                                 (tipe data dasar bersama)
 ```
 
+Diagram di atas menunjukkan modul dan dependensinya. Untuk melihat siklus data
+dan keputusan kendali end-to-end, gunakan alur berikut:
+
+```text
+Kamera (frame terbaru)
+   → detector (YOLO/OpenVINO atau HSV)
+   → Detection[] → Kalman tracker
+   → estimasi jarak monokular (opsional untuk keputusan)
+   → Mission FSM (state, target visual, speed_hint)
+   → Safety/recovery (telemetry, target override, atau SAFE_STOP)
+   → PD steering + throttle rules + PWM/slew limits
+   → MAVLink/Pixhawk (hanya bila aktuator diaktifkan)
+   → steering/throttle kapal → frame kamera berikutnya
+
+Pixhawk → heading/GPS/speed/battery/heartbeat → mission, safety, posisi
+```
+
+Dalam siklus frame, target visual berasal dari geometri objek pada gambar
+(titik tengah pasangan gate, jalur aman `bk`, waypoint kiri, atau pusat `be`).
+Pengendali menghitung error horizontal terhadap pusat frame; heading dari
+telemetry dipakai pada mode heading hold bila tersedia. HUD menggambar target
+untuk operator, tetapi garis target bukan heading kompas kapal.
+
+Throttle saat ini diatur dengan aturan adaptif berbasis error belokan, ukuran
+objek dekat, confidence, `speed_hint`, dan batas per-state. Ini belum merupakan
+kontrol kecepatan tertutup berbasis setpoint m/s: telemetry speed belum dipakai
+untuk mempertahankan target kecepatan. Estimasi jarak dari bounding box juga
+perlu kalibrasi, dan ambang metrik misi nonaktif secara default.
+
 Aturan dependensi (sesuai rencana bagian 5, disesuaikan ke layout datar):
 
 - `types.py`, `config.py`, `ports.py` adalah lapisan dasar. Tidak mengimpor

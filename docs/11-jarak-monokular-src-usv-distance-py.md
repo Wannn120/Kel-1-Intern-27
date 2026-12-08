@@ -14,8 +14,15 @@ Model pinhole dari tinggi bounding box:
   - focal dari `camera.focal_length_px` (diskalakan dari `focal_reference_width`)
     atau dari `camera.horizontal_fov_deg`.
 
-Estimasi ini **opsional** (`mission.use_metric_distance`) dan hanya dipakai
-sebagai ambang tambahan/penurunan throttle; bounding box tetap acuan utama.
+Estimasi ini bukan pengukuran sensor langsung. Akurasinya bergantung pada
+kalibrasi focal length/FOV, tinggi nyata buoy, pose kamera, dan box yang
+terdeteksi. Bounding box tetap menjadi sinyal visual utama.
+
+`detection_distances(...)` menghitung nilai untuk label HUD/log. Keputusan FSM
+yang memakai ambang jarak hanya aktif bila `mission.use_metric_distance: true`.
+Penurunan throttle berdasarkan jarak juga memerlukan
+`control.metric_slowdown_start_m > 0`; nilai default-nya `0`, sehingga tidak
+aktif. Jangan mengaktifkan ambang metrik sebelum kalibrasi dan validasi lintasan.
 
 ---
 

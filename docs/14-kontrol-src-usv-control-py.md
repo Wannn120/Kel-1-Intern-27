@@ -18,6 +18,19 @@
   9. Slew-rate `max_pwm_change_per_s` untuk steering & throttle (SAFE_STOP
      melewati slew throttle agar langsung berhenti).
 
+`target_x` adalah posisi target pada gambar, bukan bearing/heading dalam derajat.
+PD mengubah error posisi gambar menjadi koreksi PWM steering. Pada tahap tanpa
+target visual, `steer_bias` dapat mewakili koreksi heading; bila telemetry heading
+tidak tersedia, heading hold tidak dapat menghitung error heading.
+
+Throttle bersifat **adaptif berbasis aturan**, bukan pengendali kecepatan
+tertutup. Nilai cruise dikurangi sesuai error belokan, ukuran objek, confidence,
+deteksi tracked, jarak metrik opsional, `speed_hint`, dan batas per-state.
+Walaupun telemetry speed dipakai oleh dead reckoning dan pemeriksaan stall,
+`AdaptiveController` tidak membandingkannya dengan setpoint m/s untuk
+mempertahankan kecepatan aktual. Nilai PWM perlu dikalibrasi terhadap ESC,
+propulsi, beban, dan kondisi air.
+
 ---
 
 
