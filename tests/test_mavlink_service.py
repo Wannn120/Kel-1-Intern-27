@@ -3,7 +3,9 @@ import time
 
 from pymavlink import mavutil
 
+from usv.hardware import devices
 from usv.hardware.devices import MavlinkLink, TelemetryHistory, wait_autopilot_heartbeat
+from usv.hardware.ports import PortCandidate
 
 
 class FakeMav:
@@ -95,7 +97,9 @@ def make_link(connection):
     link = MavlinkLink.__new__(MavlinkLink)
     link.connection = connection
     link._candidates = []
+    link._auto_discovery = False
     link._probe_timeout = 0.1
+    link._discovery_timeout = 5.0
     link._rate_hz = None
     link.last_heartbeat = time.monotonic()
     link.heartbeat_timeout = 1.0
@@ -130,6 +134,91 @@ def test_heartbeat_probe_ignores_mission_planner_gcs_heartbeat():
     gcs = Heartbeat(mavutil.mavlink.MAV_TYPE_GCS, mavutil.mavlink.MAV_AUTOPILOT_INVALID, 255)
     rover = Heartbeat(mavutil.mavlink.MAV_TYPE_GROUND_ROVER, 3, 1)
     assert wait_autopilot_heartbeat(HeartbeatSequence([gcs, rover]), 0.1) is rover
+
+
+def test_auto_discovery_respects_one_total_deadline(monkeypatch):
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+    class FakeConnection:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    clock = FakeClock()
+    monkeypatch.setattr(devices, "time", clock)
+    connections = []
+    timeouts = []
+
+    def open_connection(_address, **options):
+        assert options == {"baud": 57600, "retries": 0}
+        connection = FakeConnection()
+        connections.append(connection)
+        return connection
+
+    def miss_heartbeat(_connection, timeout):
+        timeouts.append(timeout)
+        clock.now += timeout
+        return None
+
+    monkeypatch.setattr(devices.mavutil, "mavlink_connection", open_connection)
+    monkeypatch.setattr(devices, "wait_autopilot_heartbeat", miss_heartbeat)
+    link = MavlinkLink.__new__(MavlinkLink)
+    link._candidates = [
+        PortCandidate(f"COM{index}", 57600, "serial") for index in range(1, 21)
+    ]
+    link._auto_discovery = True
+    link._probe_timeout = 0.8
+    link._discovery_timeout = 5.0
+
+    assert link._open_connection() is False
+    assert clock.now == 5.0
+    assert len(timeouts) == 20
+    assert all(timeout <= 0.8 for timeout in timeouts)
+    assert abs(sum(timeouts) - 5.0) < 1e-9
+    assert all(connection.closed for connection in connections)
+
+
+def test_auto_discovery_falls_through_to_next_candidate(monkeypatch):
+    class FakeConnection:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    connections = []
+
+    def open_connection(_address, **_options):
+        connection = FakeConnection()
+        connections.append(connection)
+        return connection
+
+    heartbeat = Heartbeat(mavutil.mavlink.MAV_TYPE_GROUND_ROVER, 3, 1)
+    probes = iter([None, heartbeat])
+    monkeypatch.setattr(devices.mavutil, "mavlink_connection", open_connection)
+    monkeypatch.setattr(
+        devices, "wait_autopilot_heartbeat", lambda _connection, _timeout: next(probes)
+    )
+    link = MavlinkLink.__new__(MavlinkLink)
+    link._candidates = [
+        PortCandidate("COM1", 57600, "serial"),
+        PortCandidate("tcp:127.0.0.1:5762", None, "SITL TCP"),
+    ]
+    link._auto_discovery = True
+    link._probe_timeout = 0.8
+    link._discovery_timeout = 5.0
+    link._service_error = None
+
+    assert link._open_connection() is True
+    assert connections[0].closed
+    assert link.connection is connections[1]
+    assert link.autopilot_id == 3
 
 
 def test_runtime_reader_ignores_gcs_heartbeat():

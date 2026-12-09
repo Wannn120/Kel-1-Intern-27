@@ -100,8 +100,12 @@ Pasangan yang didukung ialah `26/70` (kemudi dan throttle terpisah) serta
 `73/74` (throttle kiri/kanan diferensial). Mapping campuran atau tidak dikenal
 ditolak sebelum RC override dikirim; pemeriksaan ini read-only.
 
-FPS replay ditentukan terutama oleh waktu inferensi model dan kemampuan CPU,
-bukan hanya nilai FPS webcam. Default OpenVINO-only menghindari biaya HSV di
+Replay waktu nyata memproses keputusan kontrol pada 10 Hz yang sama untuk
+setiap perangkat, mengikuti FPS media dan melewati frame yang tertinggal bila
+inferensi lebih lambat dari video. Jika perangkat beraktuator melewatkan budget
+kontrol selama tiga siklus berturut-turut, sistem masuk `SAFE_STOP`, bukan
+meneruskan kendali dengan tempo yang berbeda. Untuk analisis offline semua
+frame, gunakan tool `replay`. Default OpenVINO-only menghindari biaya HSV di
 setiap frame. Jika uji misi masuk SAFE_STOP, replay MP tetap menampilkan dan
 merekam seluruh berkas video dengan kendali netral setelah stop. Saat box `be`
 box besar menandai pendekatan dekat tetapi kapal terus bergerak; setelah `be`

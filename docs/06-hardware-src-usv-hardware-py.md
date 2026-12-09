@@ -34,8 +34,11 @@ Thread capture yang menyimpan **hanya frame terbaru** (tanpa antrean) beserta
 
 ### 6.5 `VideoFileFrames`
 
-Membaca video replay berurutan sesuai FPS nominal file (menjaga tempo), dengan
-`read`/`close` yang kompatibel dengan `LatestFrameCamera`.
+Membaca video replay mengikuti clock media dan timestamp frame sumber. Jika
+inferensi terlambat, frame yang sudah kedaluwarsa dilewati agar durasi perintah
+tetap mengikuti durasi video, bukan melambat sesuai kecepatan CPU. Gunakan tool
+`replay` untuk analisis offline yang memproses seluruh frame. Antarmuka
+`read`/`close` tetap kompatibel dengan `LatestFrameCamera`.
 
 ### 6.6 `MavlinkLink`
 
@@ -45,6 +48,11 @@ Wrapper MAVLink untuk satu autopilot.
 - `discover_mavlink_candidates` → `_open_connection()` mencoba tiap kandidat,
   menunggu heartbeat autopilot, lalu set `target_system/component`, `autopilot_id`,
   `vehicle_type_id`, `custom_mode`.
+- Mode `connection: auto` membatasi seluruh pemindaian dengan
+  `discovery_timeout_s` (default 5 detik), membagi budget ke seluruh kandidat
+  tersisa (maksimum `probe_timeout_s`) dan menghentikan percobaan saat budget
+  habis. Koneksi eksplisit hanya menggunakan timeout heartbeat
+  `probe_timeout_s`.
 - Gagal semua → `ConnectionError` dengan petunjuk Mission Planner/Pixhawk.
 
 **Pembacaan telemetry (`_read_messages`)**

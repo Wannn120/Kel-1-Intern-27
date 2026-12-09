@@ -1,7 +1,12 @@
 import csv
 import pytest
 
-from usv.main import _record_preflight_abort, _warmup_detector, main
+from usv.main import (
+    _record_preflight_abort,
+    _update_control_overrun_streak,
+    _warmup_detector,
+    main,
+)
 
 
 def test_preflight_abort_writes_transition_log(tmp_path):
@@ -29,6 +34,18 @@ def test_detector_warmup_runs_once_and_returns_elapsed_time():
 
     assert detector.frames == [frame]
     assert elapsed >= 0
+
+
+def test_control_loop_overrun_requires_three_consecutive_missed_budgets():
+    period = 0.1
+    streak = _update_control_overrun_streak(0.16, period, 0)
+    assert streak == 1
+    streak = _update_control_overrun_streak(0.15, period, streak)
+    assert streak == 0
+    streak = _update_control_overrun_streak(0.16, period, streak)
+    streak = _update_control_overrun_streak(0.17, period, streak)
+    assert streak == 2
+    assert _update_control_overrun_streak(0.16, period, streak) == 3
 
 
 def test_video_replay_actuators_require_explicit_local_sitl_mode():

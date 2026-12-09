@@ -10,7 +10,7 @@
 `xml`, `confidence`, `nms_iou`, `input_size`.
 
 ### `perception`
-`backend` (`openvino`/`hsv`).
+`backend` (`openvino`/`hsv`), `control_rate_hz`.
 
 ### `hsv`
 `roi_top_ratio`, `blur_kernel`, `morphology_kernel`, `minimum_area`,
@@ -21,7 +21,7 @@
 
 ### `mavlink`
 `connection`, `mapping_confirmed`, `baud_rates`, `tcp_endpoints`, `udp_endpoints`,
-`heartbeat_timeout_s`, `probe_timeout_s`, `command_rate_hz`,
+`heartbeat_timeout_s`, `probe_timeout_s`, `discovery_timeout_s`, `command_rate_hz`,
 `telemetry_history_size`, `telemetry_sync_tolerance_s`, `steering_channel`,
 `throttle_channel`, `operator_override_channel`, `operator_override_pwm`.
 

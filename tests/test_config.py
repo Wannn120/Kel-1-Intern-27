@@ -13,6 +13,20 @@ def test_sitl_profile_selects_reference_tcp_port_without_persisting_default():
 def test_default_config_probes_local_sitl_tcp_endpoints():
     endpoints = load_config()["mavlink"]["tcp_endpoints"]
     assert "tcp:127.0.0.1:5762" in endpoints
+    assert load_config()["mavlink"]["discovery_timeout_s"] == 5.0
+
+
+def test_mavlink_probe_and_discovery_timeouts_must_be_positive(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["mavlink"]["discovery_timeout_s"] = 0
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="discovery_timeout_s must be positive"):
+        load_config(config_path)
 
 def test_default_config_loads_split_hsv_and_failsafe_files():
     config = load_config()
@@ -25,6 +39,7 @@ def test_default_config_loads_split_hsv_and_failsafe_files():
 def test_default_config_includes_distance_sync_and_reverse_options():
     config = load_config()
     assert config["perception"]["backend"] == "openvino"
+    assert config["perception"]["control_rate_hz"] == 10
     assert config["camera"]["width"] == config["camera"]["height"] == 511
     assert config["control"]["frame_width"] == config["control"]["frame_height"] == 511
     assert 0 <= config["perception"]["hsv_refinement_iou"] <= 1
@@ -38,6 +53,19 @@ def test_default_config_includes_distance_sync_and_reverse_options():
     assert config["mission"]["gate_near_confirm_frames"] == 3
     assert config["mission"]["black_near_confirm_frames"] == 3
     assert config["mission"]["black_exit_confirm_frames"] == 3
+
+
+def test_control_rate_hz_must_be_positive(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["perception"]["control_rate_hz"] = 0
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="perception.control_rate_hz must be positive"):
+        load_config(config_path)
 
 
 def test_black_confirmation_frame_settings_must_be_positive_integers(tmp_path):

@@ -65,6 +65,58 @@ def test_video_replay_advances_to_next_frame_without_pause():
     assert np.all(next_frame == 20)
 
 
+def test_video_replay_drops_late_frames_to_keep_media_clock(monkeypatch):
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, duration):
+            self.now += duration
+
+    class Capture:
+        def __init__(self):
+            self.index = 0
+            self.grabbed = 0
+
+        def get(self, _property):
+            return 30.0
+
+        def grab(self):
+            if self.index >= 6:
+                return False
+            self.index += 1
+            self.grabbed += 1
+            return True
+
+        def read(self):
+            if self.index >= 6:
+                return False, None
+            frame = np.full((1, 1, 3), self.index, dtype=np.uint8)
+            self.index += 1
+            return True, frame
+
+        def release(self):
+            pass
+
+    clock = FakeClock()
+    monkeypatch.setattr("usv.hardware.devices.time", clock)
+    capture = Capture()
+    stream = VideoFileFrames(capture, fallback_fps=30)
+
+    ok, first, first_time = stream.read(0.1)
+    clock.now += 0.1
+    ok_next, next_frame, next_time = stream.read(0.1)
+
+    assert ok and ok_next
+    assert int(first[0, 0, 0]) == 0
+    assert int(next_frame[0, 0, 0]) == 3
+    assert capture.grabbed == 2
+    assert abs(next_time - 0.1) < 1e-9
+    assert abs(clock.now - 0.1) < 1e-9
+
+
 @pytest.mark.parametrize(("width", "height"), [(0, 511), (511, 0), (-1, 511)])
 def test_resize_frame_rejects_nonpositive_dimensions(width, height):
     with pytest.raises(ValueError, match="must be positive"):

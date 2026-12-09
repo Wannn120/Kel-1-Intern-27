@@ -183,13 +183,14 @@ class LatestFrameCamera:
 
 
 class VideoFileFrames:
-    """Read replay frames sequentially at the file's nominal frame rate."""
+    """Read video frames on the media clock, dropping frames when processing lags."""
 
     def __init__(self, capture, fallback_fps: float):
         self.capture = capture
         self.fps = capture.get(cv2.CAP_PROP_FPS) or fallback_fps
         if self.fps <= 0:
             self.fps = fallback_fps
+        self.frame_period = 1.0 / self.fps
         self.next_frame_at = time.monotonic()
         self.closed = False
 
@@ -198,10 +199,15 @@ class VideoFileFrames:
             return False, None, time.monotonic()
         delay = self.next_frame_at - time.monotonic()
         if delay > 0:
-            time.sleep(min(delay, timeout_s))
-        frame_time = time.monotonic()
+            time.sleep(delay)
+        late_frames = int((time.monotonic() - self.next_frame_at) / self.frame_period)
+        for _ in range(late_frames):
+            if not self.capture.grab():
+                return False, None, self.next_frame_at
+            self.next_frame_at += self.frame_period
+        frame_time = self.next_frame_at
         ok, frame = self.capture.read()
-        self.next_frame_at = frame_time + 1.0 / self.fps
+        self.next_frame_at += self.frame_period
         return ok, frame, frame_time
 
     def close(self) -> None:
@@ -216,7 +222,9 @@ class MavlinkLink:
             settings["baud_rates"], settings["udp_endpoints"], settings["connection"],
             settings.get("tcp_endpoints", []),
         )
+        self._auto_discovery = settings["connection"] == "auto"
         self._probe_timeout = settings["probe_timeout_s"]
+        self._discovery_timeout = settings.get("discovery_timeout_s", 5.0)
         self._rate_hz: float | None = None
         self.connection = None
         self.last_heartbeat = 0.0
@@ -260,14 +268,38 @@ class MavlinkLink:
             )
 
     def _open_connection(self) -> bool:
-        for candidate in self._candidates:
+        deadline = (
+            time.monotonic() + self._discovery_timeout
+            if self._auto_discovery else None
+        )
+        for candidate_index, candidate in enumerate(self._candidates):
+            remaining = deadline - time.monotonic() if deadline is not None else None
+            if remaining is not None and remaining <= 0:
+                break
+            link = None
             try:
                 print(f"[mavlink] Mencoba {candidate.connection} {candidate.baud or ''} {candidate.description}")
-                link = mavutil.mavlink_connection(candidate.connection, baud=candidate.baud or 115200)
-                heartbeat = wait_autopilot_heartbeat(link, self._probe_timeout)
+                options = {"retries": 0} if self._auto_discovery else {}
+                link = mavutil.mavlink_connection(
+                    candidate.connection, baud=candidate.baud or 115200, **options
+                )
+                remaining = deadline - time.monotonic() if deadline is not None else None
+                if remaining is not None and remaining <= 0:
+                    link.close()
+                    return False
+                remaining_candidates = len(self._candidates) - candidate_index
+                probe_timeout = (
+                    min(self._probe_timeout, remaining / remaining_candidates)
+                    if remaining is not None else self._probe_timeout
+                )
+                heartbeat = wait_autopilot_heartbeat(link, probe_timeout)
                 if heartbeat is None:
                     link.close()
+                    link = None
                     continue
+                if deadline is not None and time.monotonic() >= deadline:
+                    link.close()
+                    return False
                 self.connection = link
                 self.last_heartbeat = time.monotonic()
                 self.autopilot_id = int(heartbeat.autopilot)
@@ -279,6 +311,11 @@ class MavlinkLink:
                 print(f"[mavlink] Heartbeat system={link.target_system} component={link.target_component}")
                 return True
             except Exception as error:
+                if link is not None:
+                    try:
+                        link.close()
+                    except Exception as close_error:
+                        print(f"[mavlink] Gagal menutup kandidat: {close_error}")
                 print(f"[mavlink] Kandidat gagal: {error}")
         return False
 

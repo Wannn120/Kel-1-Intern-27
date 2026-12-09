@@ -165,3 +165,40 @@ atas; periksa `git status` untuk keadaan worktree terbaru.
   memiliki commit unik di depan `main`. Branch tersebut tidak ditimpa,
   dihapus, atau diberi salinan commit `main`; tetap menjadi branch kerja lama.
 - Commit dan push dilakukan hanya dengan identitas Git repo milik `Wannn120`.
+
+### Deadline discovery MAVLink otomatis
+
+- Discovery `mavlink.connection: auto` kini memiliki budget total
+  `discovery_timeout_s` sebesar 5 detik secara default. Timeout per kandidat
+  tetap dibatasi `probe_timeout_s` (0,8 detik), lalu disesuaikan dengan sisa
+  waktu total.
+- Percobaan TCP otomatis menonaktifkan retry internal pymavlink agar urutan
+  serial → TCP SITL → UDP tetap terkendali oleh deadline yang sama. Koneksi
+  eksplisit tetap hanya mencoba endpoint yang dikonfigurasi.
+- Dokumentasi panduan MAVLink, discovery, hardware, referensi konfigurasi,
+  serta tes konfigurasi dan fallback/deadline diperbarui.
+
+### Menjaga waktu video saat SITL replay
+
+- Replay kontrol sebelumnya membaca setiap frame walau inferensi berjalan lebih
+  lambat dari FPS video. Pada rekaman 30 FPS, runtime log terukur sekitar 49,6
+  detik untuk output video 36,3 detik; ini membuat RC command pada SITL bertahan
+  lebih lama daripada waktu sumber dan hasil jalur berubah antar perangkat.
+- `VideoFileFrames` sekarang mengikuti clock media dan melewati frame yang
+  sudah terlambat, mempertahankan timestamp media untuk sinkronisasi telemetry.
+  Tool `replay` tetap menjadi pilihan untuk analisis yang harus memproses semua
+  frame tanpa mengejar waktu nyata.
+- Ditambahkan tes clock sintetis untuk memastikan frame terlambat dilewati dan
+  playback tidak tertunda oleh kecepatan inferensi.
+
+### Menyamakan laju kontrol antar perangkat
+
+- Loop kamera/persepsi/kontrol dibatasi `perception.control_rate_hz` (default
+  10 Hz), sehingga PC lebih cepat tidak menghasilkan lebih banyak langkah FSM
+  dan PC lebih lambat tidak dapat diam-diam memperpanjang misi dengan kendali
+  yang terus berjalan pada tempo rendah.
+- Saat aktuator aktif, tiga siklus berturut-turut yang melebihi 1,5 periode
+  kontrol memicu `SAFE_STOP`; ambang ini mencegah NUC yang tidak mencapai laju
+  minimum melanjutkan jalur yang tidak dapat dibandingkan.
+- Panduan menjalankan benchmark dry-run video dan kamera pada Intel NUC sebelum
+  aktuator diaktifkan; hasil lintasan fisik identik tetap tidak dijamin.

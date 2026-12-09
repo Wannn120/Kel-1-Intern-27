@@ -60,6 +60,9 @@ Argumen setelah alias diteruskan ke tool tersebut. Contoh:
 .\usv.cmd run --dry-run
 .\usv.cmd run --video .\video\lintasan.mp4 --dry-run
 
+# Benchmark replay pada PC/NUC (tanpa aktuator; semua perangkat gunakan konfigurasi yang sama)
+.\usv.cmd run --video .\video\lintasan.mp4 --dry-run --no-display
+
 # Replay offline, simpan video beranotasi
 .\usv.cmd replay --video .\video\lintasan.mp4 --output .\output\replay --save-video
 
@@ -125,6 +128,15 @@ Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
 ## 5. Hasil dan troubleshooting
 
 - Hasil replay, video, dan log disimpan di `output/` (diabaikan Git).
+- Sebelum `live --enable-actuators` pada NUC, jalankan benchmark dry-run di atas
+  memakai video dan model yang sama. Pastikan misi tidak masuk `SAFE_STOP` karena
+  keterlambatan loop; bandingkan kolom `state`, `reason`, `inference_ms`,
+  `loop_ms`, dan `frame_age_ms` pada `output/logs/run_*.csv`. Loop kontrol
+  berjalan pada 10 Hz; jika PC tidak sanggup menjaga ritme, tiga overrun
+  berturut-turut saat aktuator aktif akan menghentikan misi.
+- Setelah benchmark video, uji kamera NUC tanpa aktuator:
+  `.\usv.cmd run --camera 0 --dry-run --no-display`. Ini menguji jalur live
+  kamera/model, tetapi bukan pengganti bench test dan uji air bertahap.
 - Jika perintah `usv` tidak dikenal, jalankan `.\usv.cmd ...` di Windows atau
   `scripts/usv.sh ...` di Linux dari root proyek.
 - Untuk memeriksa opsi sebuah tool, tambahkan `--help`, misalnya:

@@ -43,6 +43,11 @@ def _warmup_detector(detector, frame) -> float:
     return time.monotonic() - started
 
 
+def _update_control_overrun_streak(elapsed_s: float, period_s: float,
+                                   current_streak: int) -> int:
+    return current_streak + 1 if elapsed_s > period_s * 1.5 else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Vision-guided USV mission runner")
     parser.add_argument("--config")
@@ -283,6 +288,9 @@ def main(argv: list[str] | None = None) -> int:
     video_writer = None
     stop_recorded = False
     operator_took_over = False
+    control_period_s = 1.0 / config["perception"]["control_rate_hz"]
+    next_control_at = time.monotonic()
+    consecutive_control_overruns = 0
     safety.last_buoy_seen_at = mission_started_at
 
     def log_failsafe(reason: str, now: float, frame_age_ms: float | None = None,
@@ -308,6 +316,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         while not interrupted:
+            wait_s = next_control_at - time.monotonic()
+            if wait_s > 0:
+                time.sleep(wait_s)
+            cycle_started_at = time.monotonic()
+            next_control_at += control_period_s
+            if next_control_at <= cycle_started_at:
+                next_control_at = cycle_started_at + control_period_s
             if pending_frame is not None:
                 ok, frame, frame_time = pending_frame
                 pending_frame = None
@@ -367,9 +382,19 @@ def main(argv: list[str] | None = None) -> int:
                 detections, frame, now, heading_deg=telemetry.heading_deg,
                 content_rect=content_rect,
             )
+            dt, previous_time = now - previous_time, now
+            consecutive_control_overruns = _update_control_overrun_streak(
+                dt, control_period_s, consecutive_control_overruns,
+            )
+            if args.enable_actuators and consecutive_control_overruns >= 3:
+                reason = (
+                    f"control loop missed {1 / control_period_s:.0f} Hz budget "
+                    "for 3 consecutive frames"
+                )
+                print(f"[safety] {reason}; entering SAFE_STOP")
+                decision = mission.safe_stop(reason, now)
             if args.video and missing_buoy_error:
                 decision = replace(decision, reason=missing_buoy_error)
-            dt, previous_time = now - previous_time, now
             if link and not telemetry_now.heartbeat_ok:
                 print("[mavlink] Heartbeat lost; attempting reconnect...")
                 if link.reconnect():
