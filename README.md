@@ -22,6 +22,8 @@ Linux: buat/aktifkan venv dengan `python3 -m venv .venv` dan `source .venv/bin/a
 
 ## Menjalankan
 
+Panduan langkah demi langkah ada di [How to Run](<how to run.md>).
+
 ```powershell
 .\usv.cmd help
 .\usv.cmd test -q

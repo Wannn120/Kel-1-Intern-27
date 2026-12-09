@@ -153,3 +153,15 @@ atas; periksa `git status` untuk keadaan worktree terbaru.
   kontributor lain. Cache Python diabaikan Git; model, video sumber, folder
   output, dan folder referensi lokal tidak ikut ditambahkan tanpa kebutuhan
   eksplisit.
+
+### Panduan run dan integrasi branch
+
+- Ditambahkan [how to run.md](<how to run.md>) dengan instruksi setup dan
+  alias Windows/Linux untuk semua CLI, termasuk dry-run, replay, diagnostics,
+  SITL, dan kamera live. README menautkan ke panduan tersebut.
+- Perubahan panduan dipisah ke branch `docs/how-to-run-guide`, berisi scope
+  dokumentasi ini saja, lalu diintegrasikan ke `main` dengan fast-forward.
+- Branch fitur remote yang diperiksa adalah ancestor dari `main` dan tidak
+  memiliki commit unik di depan `main`. Branch tersebut tidak ditimpa,
+  dihapus, atau diberi salinan commit `main`; tetap menjadi branch kerja lama.
+- Commit dan push dilakukan hanya dengan identitas Git repo milik `Wannn120`.
