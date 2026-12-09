@@ -212,3 +212,23 @@ atas; periksa `git status` untuk keadaan worktree terbaru.
 - Ditambahkan docstring dan komentar ringkas pada scheduler kontrol,
   penghitung overrun, replay media-clock, discovery MAVLink, validasi parameter,
   dan tes yang menjelaskan kontrak keselamatan/perilakunya.
+
+### Memperbaiki SITL replay yang berhenti sebelum misi
+
+- Log `run_20261209_151252.csv` berhenti pada baris pertama karena
+  `camera frame timeout/read failed`; umur frame 1073 ms melewati batas 300 ms.
+- Penyebabnya, playback media-clock sudah berjalan sejak sumber video dibuka,
+  termasuk saat warm-up model, preflight MAVLink, dan menunggu operator menekan
+  Enter. Pembacaan frame pertama misi menjadi stale/EOF lalu failsafe dengan
+  benar menghentikan output.
+- Video replay kini di-rewind dan media-clock di-reset tepat setelah preflight
+  dan konfirmasi operator, sebelum timer misi mulai. Frame timeout tidak
+  dilonggarkan. Ditambahkan tes untuk rewind berhasil dan kegagalan rewind.
+- Verifikasi dry-run menemukan decoder kadang tertinggal dari media schedule;
+  timestamp frame kini memakai waktu delivery aktual, sehingga failsafe mengukur
+  umur frame yang diproses, bukan selisih terhadap deadline media yang lampau.
+  Ditambahkan tes untuk keterlambatan decoder.
+- Dry-run integrasi setelah reset berhasil memulai misi dan mendeteksi gate;
+  kemudian satu inferensi 464 ms melampaui watchdog frame 300 ms. Ini adalah
+  kondisi keterlambatan komputasi yang nyata, sehingga SAFE_STOP dipertahankan
+  dan bukan disamarkan dengan memperbesar timeout.

@@ -195,6 +195,12 @@ class VideoFileFrames:
         self.next_frame_at = time.monotonic()
         self.closed = False
 
+    def restart(self) -> None:
+        """Rewind the file and start its media clock after setup/preflight."""
+        if not self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0):
+            raise RuntimeError("Unable to rewind the replay video before mission start")
+        self.next_frame_at = time.monotonic()
+
     def read(self, timeout_s: float) -> tuple[bool, object | None, float]:
         """Return the next frame due on the media clock, skipping stale frames."""
         if self.closed:
@@ -208,8 +214,10 @@ class VideoFileFrames:
             if not self.capture.grab():
                 return False, None, self.next_frame_at
             self.next_frame_at += self.frame_period
-        frame_time = self.next_frame_at
         ok, frame = self.capture.read()
+        # Age and telemetry synchronization use the actual delivery time, not
+        # a media deadline that may be in the past after a decoder hiccup.
+        frame_time = time.monotonic()
         self.next_frame_at += self.frame_period
         return ok, frame, frame_time
 

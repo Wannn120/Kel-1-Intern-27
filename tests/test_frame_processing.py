@@ -47,6 +47,11 @@ def test_video_replay_advances_to_next_frame_without_pause():
         def get(self, _property):
             return 1000.0
 
+        def set(self, _property, value):
+            assert value == 0
+            self.reads = 0
+            return True
+
         def read(self):
             frame = self.frames[self.reads]
             self.reads += 1
@@ -63,6 +68,88 @@ def test_video_replay_advances_to_next_frame_without_pause():
     assert capture.reads == 2
     assert np.all(first == 10)
     assert np.all(next_frame == 20)
+
+
+def test_video_replay_restart_rewinds_source_and_media_clock(monkeypatch):
+    class FakeClock:
+        now = 5.0
+
+        def monotonic(self):
+            return self.now
+
+    class Capture:
+        def __init__(self):
+            self.position = 2
+
+        def get(self, _property):
+            return 30.0
+
+        def set(self, _property, value):
+            self.position = value
+            return True
+
+        def read(self):
+            frame = np.full((1, 1, 3), self.position, dtype=np.uint8)
+            self.position += 1
+            return True, frame
+
+        def release(self):
+            pass
+
+    clock = FakeClock()
+    monkeypatch.setattr("usv.hardware.devices.time", clock)
+    capture = Capture()
+    stream = VideoFileFrames(capture, fallback_fps=30)
+    stream.next_frame_at = 1.0
+
+    stream.restart()
+    ok, frame, frame_time = stream.read(0.1)
+
+    assert ok
+    assert capture.position == 1
+    assert int(frame[0, 0, 0]) == 0
+    assert frame_time == clock.now
+
+
+def test_video_replay_restart_reports_failed_rewind():
+    class Capture:
+        def get(self, _property):
+            return 30.0
+
+        def set(self, _property, _value):
+            return False
+
+    stream = VideoFileFrames(Capture(), fallback_fps=30)
+    with pytest.raises(RuntimeError, match="Unable to rewind"):
+        stream.restart()
+
+
+def test_video_replay_timestamps_frame_when_it_is_delivered(monkeypatch):
+    class FakeClock:
+        now = 2.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, duration):
+            self.now += duration
+
+    class Capture:
+        def get(self, _property):
+            return 30.0
+
+        def read(self):
+            clock.now += 0.4
+            return True, np.zeros((1, 1, 3), dtype=np.uint8)
+
+    clock = FakeClock()
+    monkeypatch.setattr("usv.hardware.devices.time", clock)
+    stream = VideoFileFrames(Capture(), fallback_fps=30)
+
+    ok, _frame, frame_time = stream.read(0.1)
+
+    assert ok
+    assert frame_time == clock.now
 
 
 def test_video_replay_drops_late_frames_to_keep_media_clock(monkeypatch):

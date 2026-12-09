@@ -257,6 +257,15 @@ def main(argv: list[str] | None = None) -> int:
                               config["safety"]["command_timeout_s"],
                               config["control"]["steering_pwm_center"],
                               config["control"]["throttle_pwm_stop"])
+    if args.video:
+        # Setup, model warm-up, and operator confirmation must not consume video time.
+        try:
+            camera_stream.restart()
+        except Exception:
+            if link:
+                link.close()
+            camera_stream.close()
+            raise
     mission.start()
     mission.mark_preflight(True, "")
     progress.stage("Misi berjalan: kamera -> persepsi -> tracking -> FSM -> kontrol")

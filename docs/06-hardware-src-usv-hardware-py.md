@@ -34,11 +34,14 @@ Thread capture yang menyimpan **hanya frame terbaru** (tanpa antrean) beserta
 
 ### 6.5 `VideoFileFrames`
 
-Membaca video replay mengikuti clock media dan timestamp frame sumber. Jika
-inferensi terlambat, frame yang sudah kedaluwarsa dilewati agar durasi perintah
-tetap mengikuti durasi video, bukan melambat sesuai kecepatan CPU. Gunakan tool
-`replay` untuk analisis offline yang memproses seluruh frame. Antarmuka
-`read`/`close` tetap kompatibel dengan `LatestFrameCamera`.
+Membaca video replay mengikuti clock media dan timestamp frame sumber. `restart()`
+mengembalikan posisi ke frame pertama dan memulai clock tepat sebelum misi,
+sehingga warm-up/preflight tidak menghabiskan video. Jika inferensi terlambat,
+frame yang sudah kedaluwarsa dilewati agar durasi perintah tetap mengikuti
+durasi video, bukan melambat sesuai kecepatan CPU. Timestamp frame memakai
+waktu frame benar-benar dikirim oleh decoder agar failsafe tidak menganggap
+frame baru stale hanya karena deadline media terlewat. Gunakan tool `replay`
+untuk analisis offline yang memproses semua frame.
 
 ### 6.6 `MavlinkLink`
 
