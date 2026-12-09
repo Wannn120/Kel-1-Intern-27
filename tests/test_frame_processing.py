@@ -268,6 +268,52 @@ def test_fixed_rate_sampling_selects_same_indices_for_all_runtimes():
     ] == [0, 3, 6, 9, 12]
 
 
+def test_sitl_video_at_source_rate_delivers_every_frame_even_when_late(monkeypatch):
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, duration):
+            self.now += duration
+
+    class Capture:
+        def __init__(self):
+            self.index = 0
+            self.grabbed = 0
+
+        def get(self, _property):
+            return 30.0
+
+        def grab(self):
+            self.index += 1
+            self.grabbed += 1
+            return True
+
+        def read(self):
+            frame = np.full((1, 1, 3), self.index, dtype=np.uint8)
+            self.index += 1
+            return True, frame
+
+        def release(self):
+            pass
+
+    clock = FakeClock()
+    monkeypatch.setattr("usv.hardware.devices.time", clock)
+    capture = Capture()
+    stream = VideoFileFrames(capture, fallback_fps=30, sample_rate_hz=30)
+
+    ok_first, first, _ = stream.read(0.1)
+    clock.now += 0.1
+    ok_second, second, _ = stream.read(0.1)
+
+    assert ok_first and ok_second
+    assert [int(first[0, 0, 0]), int(second[0, 0, 0])] == [0, 1]
+    assert capture.grabbed == 0
+    assert stream.media_time_s == pytest.approx(1 / 30)
+
+
 @pytest.mark.parametrize(("width", "height"), [(0, 511), (511, 0), (-1, 511)])
 def test_resize_frame_rejects_nonpositive_dimensions(width, height):
     with pytest.raises(ValueError, match="must be positive"):

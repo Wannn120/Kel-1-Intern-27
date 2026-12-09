@@ -14,6 +14,14 @@ from usv.main import (
     main,
 )
 from usv.core.types import VehicleTelemetry
+from usv.hardware.devices import video_source_fps
+
+
+def test_sitl_replay_uses_valid_source_fps_or_configured_fallback():
+    assert video_source_fps(SimpleNamespace(get=lambda _: 29.97), 30) == 29.97
+    assert video_source_fps(SimpleNamespace(get=lambda _: float("nan")), 30) == 30
+    assert video_source_fps(SimpleNamespace(get=lambda _: 0), 30) == 30
+    assert video_source_fps(SimpleNamespace(get=lambda _: None), 30) == 30
 
 
 def test_preflight_abort_writes_transition_log(tmp_path):

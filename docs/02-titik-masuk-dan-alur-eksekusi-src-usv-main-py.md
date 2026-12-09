@@ -47,7 +47,8 @@ terminal setiap frame.
    - buka `MavlinkLink`, verifikasi SITL dan mapping output servo (read-only),
    - loop preflight (`safety.check_preflight`) sampai lulus atau timeout,
    - prompt operator (kecuali `--start` atau `require_operator_start: false`),
-   - `link.start_background(...)` untuk service MAVLink 15 Hz.
+   - `link.start_background(...)`; kamera live memakai `command_rate_hz`,
+     sedangkan replay SITL memakai minimal FPS video sumber.
 10. **`mission.start()`**, tandai hasil preflight berhasil dengan
     `mission.mark_preflight(True, "")`, lalu buka CSV log
     `output/logs/run_*.csv`. Kegagalan preflight menghentikan startup sebelum

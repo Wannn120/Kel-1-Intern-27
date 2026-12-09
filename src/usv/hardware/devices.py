@@ -1,5 +1,6 @@
 """Perangkat kamera dan tautan MAVLink untuk modul USV."""
 
+import math
 import threading
 import time
 from collections import deque
@@ -50,6 +51,15 @@ def effective_sample_rate(source_fps: float, requested_rate_hz: float) -> float:
     if source_fps <= 0 or requested_rate_hz <= 0:
         raise ValueError("source FPS and requested sample rate must be positive")
     return min(source_fps, requested_rate_hz)
+
+
+def video_source_fps(capture, fallback_fps: float) -> float:
+    """Return a finite positive video FPS, falling back when metadata is invalid."""
+    try:
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+    except (TypeError, ValueError):
+        return float(fallback_fps)
+    return fps if math.isfinite(fps) and fps > 0 else float(fallback_fps)
 
 
 def frame_content_rect(frame_shape, width: int, height: int) -> tuple[int, int, int, int]:
@@ -249,10 +259,7 @@ class VideoFileFrames:
     def __init__(self, capture, fallback_fps: float, sample_rate_hz: float | None = None):
         """Gunakan FPS video bila ada, atau fallback_fps untuk perhitungan interval."""
         self.capture = capture
-        # Gunakan frame rate berkas bila ada; jika tidak, pakai nilai kamera terkonfigurasi.
-        self.fps = capture.get(cv2.CAP_PROP_FPS) or fallback_fps
-        if self.fps <= 0:
-            self.fps = fallback_fps
+        self.fps = video_source_fps(capture, fallback_fps)
         if sample_rate_hz is not None and sample_rate_hz <= 0:
             raise ValueError("Video sample rate must be positive")
         # Pemutaran SITL memilih indeks frame berdasarkan laju tetap, bukan keterlambatan CPU.

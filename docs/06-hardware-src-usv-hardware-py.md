@@ -35,18 +35,19 @@ Thread capture yang menyimpan **hanya frame terbaru** (tanpa antrean) beserta
 ### 6.5 `VideoFileFrames`
 
 Membaca video replay mengikuti clock media dan timestamp frame sumber. Sampling
-tetap dibatasi ke FPS sumber agar frame tidak terduplikasi bila video lebih lambat
-dari laju kontrol. `restart()` mengembalikan posisi ke frame pertama dan memulai
-clock tepat sebelum misi, sehingga warm-up/preflight tidak menghabiskan video.
-Mode SITL mengambil indeks
-frame tetap pada laju kontrol agar perangkat lambat tidak melewati urutan sampel
-berbeda; replay biasa dapat melewati frame basi untuk mengikuti clock media.
+tidak melebihi FPS sumber agar frame tidak terduplikasi. `restart()` mengembalikan
+posisi ke frame pertama dan memulai clock tepat sebelum misi, sehingga
+warm-up/preflight tidak menghabiskan video. Replay SITL mengatur laju sampling
+sama dengan FPS sumber agar setiap frame menghasilkan pembaruan kendali; replay
+biasa dapat melewati frame basi untuk mengikuti clock media.
 Timestamp frame memakai waktu frame benar-benar dikirim oleh decoder agar
 failsafe tidak menganggap frame baru stale hanya karena deadline media terlewat.
 Mode sampling tetap juga menyediakan `media_time_s` dari indeks frame sumber
 untuk clock FSM SITL, terpisah dari timestamp monotonic yang dipakai failsafe.
-Tool `replay` memakai sampling dan aturan safety/recovery yang sama dengan SITL;
-opsi `--all-frames` memproses setiap frame sumber untuk analisis terpisah.
+Tool `replay` default memakai sampling 15 Hz dan aturan safety/recovery yang sama;
+opsi `--all-frames` memproses setiap frame untuk analisis. Replay SITL beraktuator
+selalu memakai setiap frame sumber dan menyamakan laju loop kontrol serta
+pengiriman MAVLink dengan FPS sumber (setidaknya `command_rate_hz`).
 
 ### 6.6 `MavlinkLink`
 

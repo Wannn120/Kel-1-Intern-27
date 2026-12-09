@@ -17,6 +17,7 @@ from usv.control_boat.mission import MissionController
 from usv.control_boat.safety import SafetyMonitor
 from usv.hardware.devices import (
     LatestFrameCamera, MavlinkLink, VideoFileFrames, frame_content_rect, open_camera, resize_frame,
+    video_source_fps,
 )
 from usv.visualization.overlay import FpsCounter, draw_overlay
 from usv.object_detection.distance import detection_distances
@@ -162,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("actuators are locked until verified RC channels/PWM are recorded and mavlink.mapping_confirmed is true")
     if args.sitl_replay_actuators:
         print(
-            "[SITL replay] OPEN-LOOP: video drives a fixed-rate command sequence; "
+            "[SITL replay] OPEN-LOOP: every video frame drives a command update; "
             "live SITL heading is excluded from mission decisions. Map track is "
             "not the video's course."
         )
@@ -228,11 +229,20 @@ def main(argv: list[str] | None = None) -> int:
     reconnect_attempts = config["camera"].get("reconnect_attempts", 3)
     if args.video:
         replay_sample_rate = (
-            config["perception"]["control_rate_hz"]
+            video_source_fps(capture, config["camera"]["fps"])
             if args.sitl_replay_actuators else None
         )
         camera_stream = VideoFileFrames(
             capture, config["camera"]["fps"], sample_rate_hz=replay_sample_rate)
+        runtime_control_rate_hz = config["perception"]["control_rate_hz"]
+        if args.sitl_replay_actuators:
+            runtime_control_rate_hz = (
+                camera_stream.sample_rate_hz or runtime_control_rate_hz
+            )
+            print(
+                f"[SITL replay] Memproses setiap frame sumber pada "
+                f"{runtime_control_rate_hz:.2f} Hz; tidak melakukan sampling 15 Hz."
+            )
     else:
         reopen = None
         if reconnect_attempts > 0:
@@ -245,6 +255,10 @@ def main(argv: list[str] | None = None) -> int:
             reconnect_attempts=reconnect_attempts,
             reconnect_delay_s=config["camera"].get("reconnect_delay_s", 0.5),
         )
+        runtime_control_rate_hz = config["perception"]["control_rate_hz"]
+    actuator_rate_hz = config["mavlink"]["command_rate_hz"]
+    if args.sitl_replay_actuators and camera_stream.sample_rate_hz is not None:
+        actuator_rate_hz = max(actuator_rate_hz, camera_stream.sample_rate_hz)
     progress.stage("Menunggu frame kamera pertama untuk pemeriksaan awal")
     first_frame = camera_stream.read(config["safety"]["frame_timeout_s"])
     if not first_frame[0]:
@@ -395,14 +409,14 @@ def main(argv: list[str] | None = None) -> int:
             raise
     if link:
         try:
-            link.start_background(config["mavlink"]["command_rate_hz"],
+            link.start_background(actuator_rate_hz,
                                   config["safety"]["command_timeout_s"],
                                   config["control"]["steering_pwm_center"],
                                   config["control"]["throttle_pwm_stop"])
             # Kirim netral terlebih dahulu agar autopilot menerima RC aman sebelum ARM.
             link.send_rc(config["control"]["steering_pwm_center"],
                          config["control"]["throttle_pwm_stop"])
-            time.sleep(1.0 / config["mavlink"]["command_rate_hz"])
+            time.sleep(1.0 / actuator_rate_hz)
             if sitl_prearmed:
                 print("[mavlink] Misi dimulai tanpa mengubah status ARM SITL.")
             else:
@@ -451,9 +465,8 @@ def main(argv: list[str] | None = None) -> int:
     stop_recorded = False
     operator_took_over = False
     # Keep decision sampling independent of CPU speed; actuator mode stops if
-    # this configured cadence cannot be sustained for consecutive cycles.
-    # Periode kontrol adalah kebalikan frekuensi (Hz) dari konfigurasi.
-    control_period_s = 1.0 / config["perception"]["control_rate_hz"]
+    # the configured cadence (or video source cadence for SITL) cannot be sustained.
+    control_period_s = 1.0 / runtime_control_rate_hz
     next_control_at = time.monotonic()
     consecutive_control_overruns = 0
     safety.last_buoy_seen_at = mission_started_at
@@ -568,11 +581,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             dt, previous_time = now - previous_time, now
             controller_dt = (
-                1.0 / (
-                    camera_stream.sample_rate_hz
-                    or config["perception"]["control_rate_hz"]
-                )
-                if args.sitl_replay_actuators else dt
+                1.0 / runtime_control_rate_hz if args.sitl_replay_actuators else dt
             )
             # Monitor tiga siklus lambat berurutan; satu spike saja tidak langsung stop.
             consecutive_control_overruns = _update_control_overrun_streak(

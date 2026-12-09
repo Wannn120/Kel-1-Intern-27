@@ -123,8 +123,9 @@ bash scripts/usv.sh replay --video video/lintasan.mp4 --output output/replay --s
 # Preview replay
 bash scripts/usv.sh replay --video video/lintasan.mp4 --backend openvino --display
 
-# Default replay memakai sampling 15 Hz dan safety/recovery seperti jalur SITL.
-# Tambahkan --all-frames hanya untuk analisis setiap frame, bukan pembanding SITL.
+# Replay offline default memakai sampling 15 Hz; --all-frames memproses semua
+# frame untuk analisis. Replay SITL beraktuator selalu memproses tiap frame
+# sumber dan menyamakan cadence kontrol/kirim RC dengan FPS video.
 
 # Replay contoh dengan output dan preview
 bash scripts/usv.sh dummy
@@ -211,8 +212,9 @@ Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
   memakai video dan model yang sama. Pastikan misi tidak masuk `SAFE_STOP` karena
   keterlambatan loop; bandingkan kolom `state`, `reason`, `inference_ms`,
   `loop_ms`, dan `frame_age_ms` pada `output/logs/run_*.csv`. Loop kontrol
-  berjalan pada 15 Hz; jika PC tidak sanggup menjaga ritme, tiga overrun
-  berturut-turut saat aktuator aktif akan menghentikan misi.
+  kamera live berjalan pada 15 Hz secara default. Replay SITL memakai FPS video
+  sumber (sekitar 29.97 Hz untuk `lintasan.mp4`); jika PC tidak sanggup menjaga
+  ritme, tiga overrun berturut-turut saat aktuator aktif akan menghentikan misi.
 - Setelah benchmark video, uji kamera NUC tanpa aktuator:
   `.\usv.cmd run --camera 0 --dry-run --no-display`. Ini menguji jalur live
   kamera/model, tetapi bukan pengganti bench test dan uji air bertahap.

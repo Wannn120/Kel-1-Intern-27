@@ -16,7 +16,8 @@ berakhir, termasuk EOF dan `SAFE_STOP`, kecuali kontrol sudah dilepas karena
 takeover; kegagalan konfirmasi dilaporkan agar operator memeriksa Mission
 Planner. Operasi kapal fisik tetap tidak otomatis DISARM saat SAFE_STOP/error.
 Tanpa konfigurasi channel takeover, aplikasi tidak dapat mendeteksi pilot
-mengambil alih. Output dikirim 15 Hz; jika perintah basi lebih dari 0,5 detik,
+mengambil alih. Output kamera live dikirim 15 Hz; replay SITL mengikuti FPS
+video sumber (minimal `command_rate_hz`). Jika perintah basi lebih dari 0,5 detik,
 ia kembali netral. Jika heartbeat hilang saat misi, perintah dihentikan,
 reconnect MAVLink dicoba terbatas, lalu sistem masuk SAFE_STOP bila gagal.
 Deteksi stall berbasis sensor khusus dinonaktifkan sampai sensor yang dapat

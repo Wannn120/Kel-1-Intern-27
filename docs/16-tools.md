@@ -109,21 +109,28 @@ Jika SITL lokal sudah ARM saat
 preflight, replay melanjutkan tanpa mengirim perintah ARM baru; akhir replay
 tetap meminta DISARM otomatis.
 
-Replay offline dan replay SITL sama-sama mengambil indeks frame tetap pada laju
-kontrol (default 15 Hz) dan memakai pemeriksaan buoy-visibility serta recovery
-visual yang sama. Pada SITL, FSM dan recovery memakai waktu media video, `dt`
-kontrol tetap, dan tidak memakai heading live sebagai masukan kendali; overrun,
-heartbeat, baterai, serta umur frame tetap dipantau dengan waktu nyata untuk
-keselamatan. Replay offline menjalankan simulasi secepat mungkin tanpa aktuator;
-SITL berjalan real-time.
+Replay offline default mengambil indeks frame pada laju kontrol (15 Hz);
+`--all-frames` memproses seluruh frame untuk analisis. Keduanya tidak mengirim
+aktuator. Replay SITL beraktuator memproses setiap frame sumber, menyamakan laju
+loop kontrol dengan FPS video, dan mengirim pembaruan RC setidaknya pada FPS
+tersebut (atau `command_rate_hz` bila nilainya lebih tinggi). Ini mencegah
+sampling 15 Hz melewatkan kira-kira setiap frame kedua pada video 29.97 FPS.
+Pada SITL, FSM dan recovery memakai waktu media video, `dt` kontrol tetap, dan
+tidak memakai heading live sebagai masukan kendali; overrun, heartbeat, baterai,
+serta umur frame tetap dipantau dengan waktu nyata untuk keselamatan. Replay
+offline menjalankan simulasi secepat mungkin tanpa aktuator; SITL berjalan
+real-time. Bila inferensi tidak mampu mempertahankan laju sumber selama tiga
+siklus berturut-turut, proteksi overrun tetap menghentikan misi dengan
+`SAFE_STOP`, bukan melewatkan frame diam-diam.
 Dengan video, model/backend, konfigurasi, dan hasil deteksi yang sama, kontrol
-memakai langkah waktu tetap dan menghasilkan urutan perintah yang sama;
-perbedaan kecepatan inferensi perangkat tidak mengubah indeks frame replay.
+memakai setiap frame dan langkah waktu media tetap; perbedaan kecepatan inferensi
+perangkat tidak mengubah indeks frame yang diproses selama runtime mampu
+mempertahankan laju tersebut.
 Lintasan fisik di peta tetap bergantung pada kondisi awal, kalibrasi servo/ESC,
 firmware, dan fisika SITL, sehingga tidak dijanjikan identik.
-`--all-frames` menonaktifkan sampling 15 Hz untuk analisis setiap frame dan
-bukan pembanding SITL. Jika perangkat beraktuator melewatkan budget kontrol
-selama tiga siklus berturut-turut, sistem masuk `SAFE_STOP`. State dan alasan
+`--all-frames` hanya mengatur replay offline; SITL beraktuator selalu memakai
+semua frame sumber. Jika perangkat beraktuator melewatkan budget kontrol selama
+tiga siklus berturut-turut, sistem masuk `SAFE_STOP`. State dan alasan
 visual serta urutan perintah menjadi konsisten selama video, model, backend,
 dan hasil deteksi sama. Jejak fisik/peta tetap tidak bisa dijamin identik antar
 perangkat: lokasi home, firmware SITL, versi runtime/model, dan respons fisika
@@ -134,6 +141,25 @@ DISARM dan menunggu konfirmasi; bila konfirmasi gagal, periksa status Mission
 Planner secara manual. Saat box `be`
 box besar menandai pendekatan dekat tetapi kapal terus bergerak; setelah `be`
 hilang dari deteksi fresh selama ambang miss, aktuator menjadi netral.
+
+### Catatan aktivitas: frame replay SITL
+
+Investigasi menemukan video `lintasan.mp4` berjalan sekitar 29.97 FPS, sedangkan
+runner SITL sebelumnya mengambil sampel dan mengirim perintah pada 15 Hz.
+Akibatnya, sekitar separuh frame sumber tidak sempat memperbarui keputusan dan
+perintah. Replay SITL kini memakai FPS metadata video (dengan fallback ke FPS
+konfigurasi bila metadata tidak valid) untuk sampling frame, periode kontrol,
+`dt` kontrol, dan cadence pengiriman RC. Kamera live tetap memakai cadence
+konfigurasi dan perilaku latest-frame; replay offline tetap 15 Hz secara default
+dengan `--all-frames` untuk analisis khusus.
+
+Validasi perubahan: 160 tes lulus. Replay offline `--all-frames` memproses
+1.088/1.088 frame pada video 29.97 FPS, melewati ketiga gate, dan mencapai
+`DONE`; throughput pemrosesan 25.58 FPS dengan rata-rata inferensi 26.45 ms.
+Karena throughput offline ini di bawah FPS sumber, hasilnya tidak membuktikan
+runner aktuator dapat mengikuti cadence real-time. Run SITL beraktuator setelah
+perubahan ini belum dijalankan; uji tersebut tetap memerlukan operator dan
+lingkungan SITL lokal.
 
 ---
 
