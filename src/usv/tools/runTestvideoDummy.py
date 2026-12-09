@@ -1,3 +1,5 @@
+"""Preset replay dummy dengan pratinjau langsung dan penyimpanan video anotasi."""
+
 import argparse
 from pathlib import Path
 
@@ -5,6 +7,7 @@ from usv.tools.replay_sim import main as run_replay
 
 
 def main() -> int:
+    """Terjemahkan opsi preset ke replay_sim, termasuk --display dan --save-video."""
     parser = argparse.ArgumentParser(
         description="Replay a recorded course with live preview and annotated-video output"
     )
@@ -14,6 +17,7 @@ def main() -> int:
     parser.add_argument("--backend", choices=("openvino", "hsv", "openvino_hsv"),
                         default="openvino")
     args = parser.parse_args()
+    # Argumen ini mengaktifkan pratinjau sekaligus keluaran MP4 dari replay_sim.
     forwarded = [
         "--video", str(args.video),
         "--output", str(args.output),

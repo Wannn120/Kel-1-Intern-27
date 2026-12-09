@@ -1,3 +1,5 @@
+"""Perekam frame kamera untuk menghasilkan berkas MP4 replay offline."""
+
 import argparse
 from pathlib import Path
 
@@ -9,9 +11,15 @@ from usv.visualization.video_output import create_mp4_writer
 
 
 def open_camera(index: int, width: int, height: int, fps: float):
+    """Cari kamera (atau buka indeks tertentu) dan kembalikan capture beserta frame awal yang terbaca.
+
+    index=-1 memindai indeks 0–9; width/height/fps adalah format target OpenCV.
+    """
+    # Indeks negatif meminta pemindaian; indeks nonnegatif hanya mencoba kamera tersebut.
     candidates = range(10) if index < 0 else (index,)
     for candidate in candidates:
         capture = cv2.VideoCapture(candidate)
+        # Dimensi dan FPS adalah permintaan format kamera; driver dapat menyesuaikannya.
         capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         capture.set(cv2.CAP_PROP_FPS, fps)
@@ -25,7 +33,9 @@ def open_camera(index: int, width: int, height: int, fps: float):
 
 
 def main() -> int:
+    """Validasi opsi, buka kamera, dan tulis frame ke MP4 sampai berhenti atau waktu habis."""
     parser = argparse.ArgumentParser(description="Record a camera stream for offline replay")
+    # Nilai default berikut dapat diubah untuk menyesuaikan kamera dan kualitas rekaman.
     parser.add_argument("--camera", type=int, default=-1, help="Camera index; -1 scans 0..9")
     parser.add_argument("--output", type=Path, default=Path("data/captures/capture.mp4"))
     parser.add_argument("--width", type=int, default=511)
@@ -33,10 +43,11 @@ def main() -> int:
     parser.add_argument("--fps", type=float, default=30)
     parser.add_argument("--seconds", type=float, default=0, help="Stop after N seconds; 0 records until q")
     args = parser.parse_args()
+    # Durasi nol berarti rekam sampai tombol q; ukuran dan FPS harus positif.
     if args.width <= 0 or args.height <= 0 or args.fps <= 0 or args.seconds < 0:
         parser.error("width, height, and fps must be positive; seconds cannot be negative")
 
-    progress = ProgressReporter()
+    progress = ProgressReporter()  # Beri indikator tahapan pencarian, encoder, dan perekaman.
     progress.stage("Mencari kamera dan membaca frame awal")
     capture, first_frame = open_camera(args.camera, args.width, args.height, args.fps)
     first_frame = resize_frame(first_frame, args.width, args.height)
@@ -48,7 +59,7 @@ def main() -> int:
     except (RuntimeError, ValueError):
         capture.release()
         raise
-    frames = 0
+    frames = 0  # Jumlah frame berhasil ditulis ke encoder.
     try:
         progress.stage("Merekam video; tekan q untuk berhenti")
         started = cv2.getTickCount()
@@ -56,6 +67,7 @@ def main() -> int:
         while True:
             writer.write(frame)
             frames += 1
+            # Batas durasi dihitung dari waktu tick OpenCV, bukan jumlah frame.
             elapsed = (cv2.getTickCount() - started) / cv2.getTickFrequency()
             progress.update(
                 "Perekaman",

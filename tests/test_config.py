@@ -34,8 +34,22 @@ def test_default_config_loads_split_hsv_and_failsafe_files():
     config = load_config()
     assert "be" in config["hsv"]["ranges"]
     assert config["safety"]["coast_s"] == 0.5
+    assert config["safety"]["finish_neutral_hold_s"] == 1.0
     assert config["safety"]["obstacle_avoid_s"] == 2.0
     assert config["safety"]["no_buoy_timeout_s"] == 10.0
+
+
+def test_finish_neutral_hold_must_be_positive(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["safety"]["finish_neutral_hold_s"] = 0
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="finish_neutral_hold_s must be positive"):
+        load_config(config_path)
 
 
 def test_default_config_includes_distance_sync_and_reverse_options():

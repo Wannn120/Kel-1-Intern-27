@@ -1,19 +1,8 @@
-"""Shared on-screen HUD for live camera, replay, and saved video.
+"""Gambar HUD bersama untuk kamera langsung, replay, dan video tersimpan.
 
-The overlay is deliberately free of hardware and configuration lookups so the
-same drawing code can be reused by ``main.py`` (camera / Mission Planner feed)
-and the offline tools (``replay_sim.py``).  It draws:
-
-* the vertical frame centre line (steering reference),
-* the left/right steering error band,
-* the active target line plus a signed pixel-error arrow,
-* detection boxes with label, confidence, and optional distance,
-* a HUD panel with FPS, mission state, gate count, target, PWM, speed, heading,
-  battery, inference/loop timing, and frame/telemetry sync offset.
-
-The style mirrors ``Referensi/magang-image-processing`` (centre line, error
-guides, FPS in the top-left corner, action/speed text) but adds the extra
-telemetry needed to debug distance estimates and steering direction.
+Modul ini sengaja tidak membaca perangkat keras atau konfigurasi agar kode
+gambar dapat dipakai ulang oleh aliran utama dan alat replay. Isi HUD meliputi
+garis tengah, zona steering, target, kotak deteksi, telemetry, dan status misi.
 """
 
 from __future__ import annotations
@@ -46,18 +35,21 @@ _HUD_BG = (20, 20, 20)
 
 
 class FpsCounter:
-    """Sliding-window FPS estimate for the on-screen HUD.
-
-    Uses ``time.monotonic`` timestamps so the value reflects real capture or
-    processing throughput, not the nominal file FPS.
-    """
+    """Hitung FPS dengan jendela waktu geser untuk HUD."""
 
     def __init__(self, window_s: float = 1.0):
+        """Simpan durasi jendela; nilai minimum dibatasi 0.1 detik."""
         self.window_s = max(0.1, float(window_s))
         self._times: deque[float] = deque()
 
     def update(self, now: float) -> float | None:
+        """Tambahkan waktu monotonik baru dan kembalikan estimasi FPS.
+
+        ``None`` dikembalikan sebelum ada dua timestamp atau ketika rentang
+        waktu tidak valid.
+        """
         self._times.append(now)
+        # Simpan hanya timestamp dalam jendela agar FPS mengikuti laju terbaru.
         while self._times and now - self._times[0] > self.window_s:
             self._times.popleft()
         if len(self._times) < 2:
@@ -65,17 +57,20 @@ class FpsCounter:
         span = self._times[-1] - self._times[0]
         if span <= 0:
             return None
+        # N selang antar-frame terbentuk dari N+1 timestamp.
         return (len(self._times) - 1) / span
 
 
 def _text(frame, text: str, x: float, y: float, scale: float = 0.5,
           color=_HUD_TEXT, thickness: int = 1) -> None:
+    """Gambar teks OpenCV pada koordinat piksel yang ditentukan."""
     cv2.putText(frame, str(text), (int(round(x)), int(round(y))), _FONT,
                 scale, color, thickness, cv2.LINE_AA)
 
 
 def _panel(frame, x: int, y: int, width: int, height: int,
            alpha: float = 0.55) -> None:
+    """Gambar panel latar transparan yang dipotong pada batas frame."""
     height_frame, width_frame = frame.shape[:2]
     x2 = min(width_frame, x + width)
     y2 = min(height_frame, y + height)
@@ -88,14 +83,17 @@ def _panel(frame, x: int, y: int, width: int, height: int,
 
 def _dashed_vline(frame, x: int, color, thickness: int = 1,
                   dash: int = 12, gap: int = 10) -> None:
+    """Gambar garis vertikal putus-putus dari parameter segmen dan jeda."""
     height = frame.shape[0]
     for y in range(0, height, dash + gap):
         cv2.line(frame, (x, y), (x, min(height, y + dash)), color, thickness)
 
 
 def _clamp_px(value: float | None, limit: int) -> int | None:
+    """Konversi koordinat ke piksel bulat lalu batasi ke area frame."""
     if value is None:
         return None
+    # Koordinat maksimum adalah indeks piksel terakhir, bukan ukuran frame.
     return max(0, min(limit - 1, int(round(value))))
 
 
@@ -125,13 +123,14 @@ def draw_overlay(
     show_zones: bool = True,
     show_horizon: bool = True,
 ):
-    """Draw the HUD onto ``frame`` in place and return it.
+    """Gambar seluruh HUD langsung pada ``frame`` dan kembalikan frame itu.
 
-    ``distances`` is an optional list aligned with ``detections``; entries may
-    be ``None`` when a metric estimate is unavailable.  All telemetry arguments
-    are optional so the same function works for a replay without MAVLink.
+    Parameter deteksi dan keputusan adalah data misi; parameter telemetry
+    bersifat opsional agar replay tanpa MAVLink tetap dapat ditampilkan.
+    ``distances`` sejajar dengan ``detections`` dan boleh berisi ``None``.
     """
     height, width = frame.shape[:2]
+    # Gunakan tengah frame sebagai referensi steering bila titik pusat tidak diberikan.
     cx = _clamp_px(center_x if center_x is not None else width / 2.0, width) or 0
 
     if show_horizon:
@@ -150,6 +149,7 @@ def draw_overlay(
 
     _dashed_vline(frame, cx, _CENTER_COLOR, 2)
 
+    # Lewati item yang bukan tipe deteksi; jarak hanya ditampilkan bila indeksnya tersedia.
     for index, item in enumerate(detections):
         if not isinstance(item, Detection):
             continue
@@ -170,11 +170,13 @@ def draw_overlay(
         cv2.circle(frame, (int(round(item.center_x)), int(round(item.y + item.height / 2))),
                    3, color, -1)
 
+    # Pilih target aktual dari keputusan, atau buat petunjuk lurus berbasis bias steering.
     target_x = None if decision is None else decision.target_x
     target_label = None if decision is None else decision.target_label
     heading_guidance = False
     if (decision is not None and target_x is None
             and decision.state.value not in ("DONE", "SAFE_STOP", "ABORT")):
+        # Bias relatif terhadap setengah lebar frame menggeser target dari garis tengah.
         target_x = cx + decision.steer_bias * max(cx, 1)
         target_label = target_label or "straight"
         heading_guidance = True
@@ -193,6 +195,7 @@ def draw_overlay(
             _text(frame, label, min(cx, target_px) + 4, bar_y - 6, 0.45,
                   line_color)
 
+    # Gabungkan status misi dan telemetry ke baris HUD yang ringkas.
     state = decision.state.value if decision is not None else "-"
     target_text = "-" if target_x is None else str(int(round(target_x)))
     error_text = "-" if error is None else f"{error:+d}px"
@@ -238,6 +241,7 @@ def draw_overlay(
             lines.append((f"SERVO OUT {' '.join(visible_outputs[:4])}",
                           _HUD_ACCENT, 0.45))
 
+    # Ukur teks awal untuk mengecilkan seluruh HUD secara proporsional bila perlu.
     base_sizes = [cv2.getTextSize(text, _FONT, scale, 1)[0] for text, _, scale in lines]
     max_text_width = max(size[0] for size in base_sizes)
     available = max(60, width - 20)
@@ -247,6 +251,7 @@ def draw_overlay(
         # the right edge (e.g. a 320x240 test clip).
         lines = [(text, color, max(0.3, scale * fit)) for text, color, scale in lines]
     sizes = [cv2.getTextSize(text, _FONT, scale, 1)[0] for text, _, scale in lines]
+    # Sisakan margin panel dan jarak vertikal agar teks tidak menempel tepi.
     panel_width = min(width - 8, max(size[0] for size in sizes) + 18)
     line_height = max(size[1] for size in sizes) + 6
     panel_height = line_height * len(lines) + 10

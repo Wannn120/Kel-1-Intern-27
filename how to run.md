@@ -91,14 +91,46 @@ Argumen setelah alias diteruskan ke tool tersebut. Contoh:
 
 ## 3. Linux
 
-Gunakan `scripts/usv.sh` dengan alias dan argumen yang sama:
+Gunakan `bash scripts/usv.sh` dengan alias dan argumen yang sama. Jalankan
+dari root proyek:
 
 ```bash
-scripts/usv.sh help
-scripts/usv.sh test -q
-scripts/usv.sh replay --video video/lintasan.mp4 --output output/replay --save-video
-scripts/usv.sh dummy
-scripts/usv.sh check
+bash scripts/usv.sh help
+
+# Tes seluruh suite
+bash scripts/usv.sh test -q
+
+# Mode dry-run tanpa aktuator
+bash scripts/usv.sh run --dry-run
+bash scripts/usv.sh run --video video/lintasan.mp4 --dry-run
+
+# Benchmark replay pada PC/NUC (tanpa aktuator)
+bash scripts/usv.sh run --video video/lintasan.mp4 --dry-run --no-display
+
+# Replay offline, simpan video beranotasi
+bash scripts/usv.sh replay --video video/lintasan.mp4 --output output/replay --save-video
+
+# Preview replay
+bash scripts/usv.sh replay --video video/lintasan.mp4 --backend openvino --display
+
+# Replay contoh dengan output dan preview
+bash scripts/usv.sh dummy
+
+# Kamera langsung tanpa mengaktifkan aktuator
+bash scripts/usv.sh run --camera 0 --backend openvino
+
+# Diagnostik koneksi (read-only)
+bash scripts/usv.sh check
+bash scripts/usv.sh run --check-connection
+
+# Rekam kamera selama 60 detik
+bash scripts/usv.sh record --camera -1 --output data/kolam.mp4 --seconds 60
+
+# Inspeksi HSV untuk label br dari video
+bash scripts/usv.sh hsv --video data/kolam.mp4 --label br
+
+# Bandingkan beberapa log
+bash scripts/usv.sh tune --logs output/logs/run_a.csv output/logs/run_b.csv
 ```
 
 ## 4. Mission Planner SITL dan kamera live
@@ -114,14 +146,31 @@ menjalankan replay aktuator:
 .\usv.cmd sitl --enable-actuators
 ```
 
+Di Linux, jalankan perintah yang sama melalui launcher Linux:
+
+```bash
+bash scripts/usv.sh sitl --enable-actuators
+```
+
 Untuk misi kamera live dengan flight controller:
 
 ```powershell
 .\usv.cmd live --enable-actuators
 ```
 
-Kedua perintah meminta flag `--enable-actuators` secara eksplisit, tetap
-menjalankan preflight dan prompt operator, dan tidak melakukan ARM otomatis.
+Padanan Linux:
+
+```bash
+bash scripts/usv.sh live --enable-actuators
+```
+
+Kedua perintah meminta flag `--enable-actuators` secara eksplisit dan tetap
+menjalankan preflight serta prompt operator. Tekan Enter hanya setelah area
+aman: program lalu meminta ARM dan menunggu konfirmasi autopilot; saat misi
+mencapai `DONE`, throttle dinetralkan sebentar lalu DISARM diminta otomatis.
+`SAFE_STOP`, kegagalan, dan takeover yang terdeteksi oleh channel RC tidak memicu
+DISARM otomatis. Tanpa konfigurasi `operator_override_channel`, aplikasi tidak
+dapat mendeteksi takeover manual.
 Runner `sitl` hanya untuk SITL lokal—jangan arahkan ke Pixhawk/kapal fisik.
 Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
 
@@ -137,10 +186,13 @@ Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
 - Setelah benchmark video, uji kamera NUC tanpa aktuator:
   `.\usv.cmd run --camera 0 --dry-run --no-display`. Ini menguji jalur live
   kamera/model, tetapi bukan pengganti bench test dan uji air bertahap.
+- Padanan Linux untuk uji kamera NUC:
+  `bash scripts/usv.sh run --camera 0 --dry-run --no-display`.
 - Jika perintah `usv` tidak dikenal, jalankan `.\usv.cmd ...` di Windows atau
-  `scripts/usv.sh ...` di Linux dari root proyek.
+  `bash scripts/usv.sh ...` di Linux dari root proyek.
 - Untuk memeriksa opsi sebuah tool, tambahkan `--help`, misalnya:
-  `.\usv.cmd replay --help`.
+  `.\usv.cmd replay --help` di Windows atau
+  `bash scripts/usv.sh replay --help` di Linux.
 - Jika launcher tidak menemukan Python, aktifkan virtual environment terlebih
   dahulu atau pastikan `python` tersedia di `PATH`.
 - Dokumentasi operasional lebih lengkap tersedia di

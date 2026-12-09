@@ -4,7 +4,7 @@ Implementasi sistem kapal Ackermann berdasarkan rancangan pada `docs/Perencanaan
 
 ## Keselamatan dan status
 
-Mode default adalah dry-run; program tidak pernah ARM atau mengubah mode autopilot secara otomatis. Pemeriksaan `--check-connection` hanya membaca heartbeat, autopilot ID, channel input, dan output servo. Aktuator terkunci sampai RC mapping dan PWM aktual diverifikasi lalu `mavlink.mapping_confirmed: true` diatur eksplisit. Setelah itu, `--enable-actuators` tetap meminta preflight kamera/MAVLink/baterai, operator start, dan manual ARM. Output dikirim 10 Hz; jika perintah basi lebih dari 0,5 detik, ia kembali netral. Jika heartbeat hilang saat misi, perintah dihentikan, reconnect MAVLink dicoba terbatas, lalu sistem masuk SAFE_STOP bila gagal. Deteksi stall berbasis sensor khusus dinonaktifkan sampai sensor yang dapat dipercaya tersedia; pulsa reverse hanya dikirim bila `control.reverse_enabled` diaktifkan setelah ESC/thruster dua arah terbukti. Operator harus memegang RC. Nilai PWM default hanyalah titik awal; kalibrasikan kanal dan aktuator di bench.
+Mode default adalah dry-run; autopilot mode tidak diubah. Pemeriksaan `--check-connection` hanya membaca heartbeat, autopilot ID, channel input, dan output servo. Aktuator terkunci sampai RC mapping dan PWM aktual diverifikasi lalu `mavlink.mapping_confirmed: true` diatur eksplisit. Setelah itu, `--enable-actuators` meminta preflight kamera/MAVLink/baterai dan konfirmasi operator; Enter meminta ARM dan aplikasi menunggu konfirmasi autopilot sebelum memulai. DISARM hanya diminta otomatis saat misi mencapai `DONE`; SAFE_STOP, error, dan takeover yang terdeteksi lewat channel RC tidak memicu DISARM. Tanpa konfigurasi channel takeover, aplikasi tidak dapat mendeteksi pilot mengambil alih. Output dikirim 10 Hz; jika perintah basi lebih dari 0,5 detik, ia kembali netral. Jika heartbeat hilang saat misi, perintah dihentikan, reconnect MAVLink dicoba terbatas, lalu sistem masuk SAFE_STOP bila gagal. Deteksi stall berbasis sensor khusus dinonaktifkan sampai sensor yang dapat dipercaya tersedia; pulsa reverse hanya dikirim bila `control.reverse_enabled` diaktifkan setelah ESC/thruster dua arah terbukti. Operator harus memegang RC. Nilai PWM default hanyalah titik awal; kalibrasikan kanal dan aktuator di bench.
 
 ## Setup
 
@@ -61,7 +61,8 @@ operator siap, dan pengujian bench yang sesuai, jalankan misi kapal live:
 .\usv.cmd live --enable-actuators
 ```
 
-Runner ini menggunakan webcam live dan flight controller; tidak auto-ARM.
+Runner ini menggunakan webcam live dan flight controller; setelah konfirmasi
+operator, ARM dilakukan otomatis dan statusnya harus dikonfirmasi autopilot.
 Untuk playback lintasan yang menguji output servo/PWM, gunakan Mission Planner
 ArduRover SITL lokal saja:
 

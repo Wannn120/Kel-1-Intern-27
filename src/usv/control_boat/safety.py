@@ -1,14 +1,19 @@
+"""Pemeriksaan preflight, watchdog runtime, obstacle avoidance, dan recovery visual."""
+
 from dataclasses import dataclass
 import time
 
 from usv.core.types import MissionDecision, MissionState, VehicleTelemetry
 
 
+# Label buoy misi yang dihitung sebagai bukti visual kendaraan berada di lintasan.
 BUOY_LABELS = frozenset({"be", "bg", "bk", "br"})
 
 
 @dataclass(frozen=True)
 class RecoveryAction:
+    """Aksi terbatas yang diminta dari pengendali setelah target mulai hilang."""
+
     target_x: float | None = None
     speed_hint: float = 0.0
     stop: bool = False
@@ -18,6 +23,8 @@ class RecoveryAction:
 
 @dataclass(frozen=True)
 class StallResponse:
+    """Hasil pemeriksaan stall: lanjut, pulsa reverse, atau berhenti aman."""
+
     reverse: bool = False
     stop: bool = False
     throttle_pwm: int | None = None
@@ -28,7 +35,10 @@ __all__ = ["RecoveryAction", "SafetyMonitor", "StallResponse"]
 
 
 class SafetyMonitor:
+    """Pantau telemetry dan persepsi untuk menolak kondisi operasi yang tidak aman."""
+
     def __init__(self, config: dict):
+        """Ambil ambang keselamatan dari konfigurasi dan siapkan state watchdog."""
         self.config = config["safety"]
         self.mission_config = config["mission"]
         self.control = config.get("control", {})
@@ -44,6 +54,7 @@ class SafetyMonitor:
         self.obstacle_started_at: float | None = None
 
     def check_buoy_visibility(self, fresh_detections, now: float) -> str | None:
+        """Laporkan kegagalan jika tidak ada buoy baru selama batas waktu."""
         if any(not item.tracked and item.label in BUOY_LABELS for item in fresh_detections):
             self.last_buoy_seen_at = now
             return None
@@ -56,6 +67,7 @@ class SafetyMonitor:
         return None
 
     def check_preflight(self, telemetry: VehicleTelemetry) -> list[str]:
+        """Kumpulkan semua alasan preflight gagal agar operator dapat memperbaikinya."""
         failures = []
         if not telemetry.heartbeat_ok:
             failures.append("MAVLink heartbeat unavailable")
@@ -70,6 +82,7 @@ class SafetyMonitor:
         return failures
 
     def check_runtime(self, telemetry: VehicleTelemetry, now: float | None = None) -> str | None:
+        """Periksa takeover manual dan telemetry baterai selama misi berlangsung."""
         if telemetry.manual_override_active:
             return "operator manual override activated"
         if self.config["require_battery_telemetry"]:
@@ -81,8 +94,11 @@ class SafetyMonitor:
         return None
 
     def check_stall(self, throttle_pwm: int, telemetry: VehicleTelemetry, now: float) -> str | None:
-        # Without wheel/propeller current or a dedicated speed sensor, telemetry
-        # speed (when present) is not a safe stall signal on this vessel.
+        """Deteksi stall hanya jika tersedia sensor yang dapat dipercaya.
+
+        Speed MAVLink saja belum cukup untuk menyimpulkan stall pada kapal ini;
+        jangan memicu pulsa reverse dari telemetry yang tidak memadai.
+        """
         self.stall_started_at = None
         return None
 
@@ -131,6 +147,7 @@ class SafetyMonitor:
         return StallResponse()
 
     def _find_obstacle(self, detections, target_label: str | None, frame_shape):
+        """Cari obstacle non-target yang besar dan berada di koridor tengah."""
         if target_label is None:
             return None
         height, width = frame_shape[:2]
@@ -138,6 +155,7 @@ class SafetyMonitor:
         target_labels = {"bg", "br"} if target_label == "gate" else {target_label}
         candidates = []
         for item in detections:
+            # Abaikan track lama, target misi, dan deteksi dengan confidence rendah.
             if (item.tracked or item.label in target_labels
                     or item.confidence < self.mission_config["obstacle_min_confidence"]):
                 continue
@@ -149,6 +167,7 @@ class SafetyMonitor:
         return max(candidates, key=lambda item: item.area, default=None)
 
     def check_obstacle(self, detections, target_label: str | None, frame_shape) -> str | None:
+        """Kembalikan alasan stop jika obstacle signifikan menghalangi koridor."""
         obstacle = self._find_obstacle(detections, target_label, frame_shape)
         return f"large non-target obstacle in center ({obstacle.label})" if obstacle else None
 
@@ -182,7 +201,13 @@ class SafetyMonitor:
 
     def recover(self, decision: MissionDecision, fresh_detections, telemetry: VehicleTelemetry,
                 now: float, frame_width: int) -> RecoveryAction:
+        """Lakukan recovery bertahap saat target visual hilang.
+
+        Urutannya: tunggu target awal atau lakukan sapuan terbatas, coast singkat,
+        tahan heading, sapu area secara terbatas, lalu SAFE_STOP saat waktu habis.
+        """
         expected = decision.target_label
+        # State manuver atau terminal memiliki kendali khusus dan melewati recovery umum.
         if decision.state in (MissionState.S2_PASS_BK, MissionState.S2_ARC_TO_BE, MissionState.SEARCH,
                               MissionState.S3_CONTACT_STOP, MissionState.DONE, MissionState.SAFE_STOP):
             self.last_visual_context = None
@@ -192,6 +217,7 @@ class SafetyMonitor:
             self.last_heading = None
             return RecoveryAction(reason="recovery not required in this state")
         context = (decision.state, expected or "")
+        # Mulai ulang timer ketika FSM berganti fase/target, bukan memakai timeout lama.
         if context != self.last_visual_context:
             self.last_visual_context = context
             self.target_wait_started_at = now
@@ -209,6 +235,7 @@ class SafetyMonitor:
         )
         center = frame_width / 2
         if visible:
+            # Simpan posisi dan heading terakhir untuk dipakai jika deteksi berikutnya hilang.
             self.last_visual_at = now
             self.target_wait_started_at = None
             self.last_target_x = decision.target_x
@@ -216,6 +243,7 @@ class SafetyMonitor:
                 self.last_heading = telemetry.heading_deg
             return RecoveryAction(reason="visual target visible")
         if self.last_visual_at is None:
+            # Belum pernah melihat target fase ini: beri waktu terbatas, lalu berhenti.
             wait_started = self.target_wait_started_at if self.target_wait_started_at is not None else now
             timeout = self.config.get("initial_target_timeout_s", 8.0)
             if now - wait_started >= timeout:
@@ -233,11 +261,16 @@ class SafetyMonitor:
             return RecoveryAction(stop=True, reason="no initial visual target")
 
         lost_s = now - self.last_visual_at
+        # Target baru hilang: pertahankan arah sementara, lalu tambah recovery bertahap.
         if lost_s <= self.config["coast_s"]:
             return RecoveryAction(self.last_target_x, 0.35, level=1, reason="level 1: brief coasting")
         if lost_s <= self.config["hold_s"]:
             if self.last_heading is not None and telemetry.heading_deg is not None:
+                # Selisih heading dibungkus ke -180..180 agar selalu memakai
+                # arah koreksi terpendek, termasuk saat melewati utara (0/360).
                 delta = (self.last_heading - telemetry.heading_deg + 180) % 360 - 180
+                # Normalisasi 90 derajat dan clamp bias supaya recovery tidak
+                # memerintahkan belokan ekstrem saat kompas berubah tajam.
                 return RecoveryAction(center + max(-0.2, min(0.2, delta / 90)) * center,
                                       0.20, level=2, reason="level 2: heading hold")
             # Without compass data, hold the last visual bearing at low throttle
@@ -246,9 +279,11 @@ class SafetyMonitor:
                                   reason="level 2: heading unavailable, hold last visual bearing")
         if lost_s <= self.config["search_s"]:
             period = max(0.5, self.config["search_sweep_period_s"])
+            # Nomor fase berganti tiap period, menghasilkan sapuan kiri-kanan terbatas.
             phase = int((lost_s - self.config["hold_s"]) / period) % 2
             # Start the sweep on the side where the target was last visible.
             side = 1.0 if self.last_target_x is None or self.last_target_x >= center else -1.0
+            # Mulai ke arah bearing target terakhir, kemudian balik arah di fase selanjutnya.
             offset = self.config["search_sweep_fraction"] * center * (1 if phase == 0 else -1) * side
             return RecoveryAction(center + offset, 0.15, level=3, reason="level 3: bounded visual sweep")
         return RecoveryAction(stop=True, level=5, reason="level 5: target lost beyond recovery window")

@@ -76,12 +76,13 @@ class HeartbeatSequence:
 
 
 class Heartbeat:
-    def __init__(self, vehicle_type, autopilot, system, component=1):
+    def __init__(self, vehicle_type, autopilot, system, component=1, base_mode=0):
         self.type = vehicle_type
         self.autopilot = autopilot
         self.system = system
         self.component = component
         self.custom_mode = 0
+        self.base_mode = base_mode
 
     def get_type(self):
         return "HEARTBEAT"
@@ -91,6 +92,43 @@ class Heartbeat:
 
     def get_srcComponent(self):
         return self.component
+
+
+class CommandAck:
+    def __init__(self, command, result):
+        self.command = command
+        self.result = result
+
+    def get_type(self):
+        return "COMMAND_ACK"
+
+
+class ArmingMav(FakeMav):
+    def __init__(self, connection, result):
+        super().__init__()
+        self.connection = connection
+        self.result = result
+        self.long_commands = []
+
+    def command_long_send(self, system, component, command, confirmation, *params):
+        self.long_commands.append((system, component, command, confirmation, *params))
+        self.connection.messages.append(CommandAck(command, self.result))
+        if self.result == mavutil.mavlink.MAV_RESULT_ACCEPTED:
+            armed = bool(params[0])
+            base_mode = mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED if armed else 0
+            self.connection.messages.append(Heartbeat(
+                mavutil.mavlink.MAV_TYPE_GROUND_ROVER, 3, system,
+                component, base_mode,
+            ))
+
+
+class ArmingConnection(FakeConnection):
+    def __init__(self, result=mavutil.mavlink.MAV_RESULT_ACCEPTED):
+        self.messages = []
+        self.mav = ArmingMav(self, result)
+
+    def recv_match(self, **_kwargs):
+        return self.messages.pop(0) if self.messages else None
 
 
 def make_link(connection):
@@ -106,6 +144,8 @@ def make_link(connection):
     link.autopilot_id = 3
     link.vehicle_type_id = 10
     link.custom_mode = 0
+    link.armed = False
+    link._last_command_ack = None
     link.firmware_version = None
     link.rc_channels = ()
     link.servo_outputs = ()
@@ -232,6 +272,46 @@ def test_runtime_reader_ignores_gcs_heartbeat():
     link._read_messages()
     assert link.last_heartbeat == 123.0
     assert link.autopilot_id == 3
+
+
+def test_set_armed_requires_ack_and_heartbeat_state_confirmation():
+    link = make_link(ArmingConnection())
+
+    link.set_armed(True, timeout_s=0.2)
+
+    assert link.armed is True
+    command = link.connection.mav.long_commands[0]
+    assert command[2] == mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM
+    assert command[4] == 1.0
+    assert command[5] == 0.0
+
+    link.set_armed(False, timeout_s=0.2)
+
+    assert link.armed is False
+    assert link.connection.mav.long_commands[1][4] == 0.0
+
+
+def test_set_armed_fails_when_autopilot_rejects_command():
+    import pytest
+
+    link = make_link(ArmingConnection(mavutil.mavlink.MAV_RESULT_DENIED))
+
+    with pytest.raises(RuntimeError, match="rejected ARM"):
+        link.set_armed(True, timeout_s=0.2)
+    assert link.armed is False
+
+
+def test_set_armed_yields_to_manual_override():
+    import pytest
+
+    link = make_link(ArmingConnection())
+    link.manual_override_active = True
+
+    with pytest.raises(RuntimeError, match="manual override"):
+        link.set_armed(True, timeout_s=0.2)
+
+    assert link._released is True
+    assert link.connection.mav.long_commands == []
 
 
 def test_background_service_repeats_commands_and_neutralizes_stale_output():

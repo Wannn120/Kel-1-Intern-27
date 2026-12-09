@@ -1,6 +1,5 @@
-# =============================================================
 # TUNABLE FAIL-SAFE PARAMETERS - ubah di file ini
-# =============================================================
+
 # Ambang watchdog, recovery, dan preflight. Nilai ini adalah titik
 # awal; tuning harus didukung hasil uji bench/SITL/air.
 max_mission_s: 300.0
@@ -16,6 +15,8 @@ stall_speed_mps: 0.10
 stall_timeout_s: 5.0
 frame_timeout_s: 0.3
 coast_s: 0.5
+# Lama throttle ditahan netral sebelum perintah DISARM setelah misi DONE.
+finish_neutral_hold_s: 1.0
 hold_s: 2.0
 search_s: 5.0
 search_sweep_period_s: 1.0

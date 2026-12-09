@@ -1,3 +1,5 @@
+"""Perangkat kamera dan tautan MAVLink untuk modul USV."""
+
 import threading
 import time
 from collections import deque
@@ -10,12 +12,13 @@ from usv.core.types import VehicleTelemetry
 
 
 def frame_content_rect(frame_shape, width: int, height: int) -> tuple[int, int, int, int]:
-    """Return the (x, y, width, height) bounds occupied by a fitted frame."""
+    """Hitung batas (x, y, lebar, tinggi) bingkai yang dipasangkan dengan proporsi."""
     if width <= 0 or height <= 0:
         raise ValueError("frame width and height must be positive")
     source_height, source_width = frame_shape[:2]
     if source_width <= 0 or source_height <= 0:
         raise ValueError("source frame dimensions must be positive")
+    # Satu skala untuk kedua sumbu menjaga rasio; sisa ruang dibagi rata sebagai letterbox.
     scale = min(width / source_width, height / source_height)
     resized_width = max(1, round(source_width * scale))
     resized_height = max(1, round(source_height * scale))
@@ -25,10 +28,11 @@ def frame_content_rect(frame_shape, width: int, height: int) -> tuple[int, int, 
 
 
 def resize_frame(frame, width: int, height: int):
-    """Fit a frame to processing dimensions without distorting its aspect ratio."""
+    """Sesuaikan bingkai ke ukuran pemrosesan tanpa mengubah rasio aspek."""
     left, top, resized_width, resized_height = frame_content_rect(frame.shape, width, height)
     if frame.shape[1] == width and frame.shape[0] == height:
         return frame
+    # AREA cocok untuk mengecilkan gambar, sedangkan LINEAR menjaga hasil pembesaran tetap halus.
     scale = min(width / frame.shape[1], height / frame.shape[0])
     interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
     resized = cv2.resize(frame, (resized_width, resized_height), interpolation=interpolation)
@@ -44,31 +48,38 @@ def resize_frame(frame, width: int, height: int):
 
 
 class TelemetryHistory:
-    """Short timestamped telemetry buffer for frame/telemetry alignment."""
+    """Buffer telemetri bertanda waktu untuk menyelaraskan bingkai dengan data."""
 
     def __init__(self, max_samples: int = 120, tolerance_s: float = 0.25):
+        """Atur kapasitas sampel dan toleransi pencarian waktu dalam detik."""
+        # Minimal dua sampel berguna untuk penyesuaian ukuran, toleransi negatif tidak bermakna.
         self._samples: deque[VehicleTelemetry] = deque(maxlen=max(2, int(max_samples)))
         self.tolerance_s = max(0.0, float(tolerance_s))
 
     def append(self, telemetry: VehicleTelemetry) -> None:
+        """Tambahkan satu snapshot telemetri terbaru."""
         self._samples.append(telemetry)
 
     def at(self, timestamp: float) -> VehicleTelemetry | None:
-        """Return the sample closest to ``timestamp`` within the tolerance."""
+        """Cari sampel terdekat dengan timestamp jika masih dalam toleransi."""
         if not self._samples:
             return None
         best = min(self._samples, key=lambda sample: abs(sample.timestamp - timestamp))
         return best if abs(best.timestamp - timestamp) <= self.tolerance_s else None
 
     def clear(self) -> None:
+        """Kosongkan seluruh riwayat telemetri."""
         self._samples.clear()
 
     def __len__(self) -> int:
+        """Berikan jumlah sampel telemetri yang tersimpan."""
         return len(self._samples)
 
 
 
 def wait_autopilot_heartbeat(connection, timeout: float):
+    """Tunggu heartbeat autopilot, abaikan pesan heartbeat dari stasiun darat."""
+    # Gunakan clock monotonik agar timeout tidak terpengaruh perubahan jam sistem.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         message = connection.recv_match(
@@ -85,6 +96,7 @@ def wait_autopilot_heartbeat(connection, timeout: float):
 
 def open_camera(index: int | str, width: int, height: int, fps: int,
                 return_index: bool = False, exposure: float | None = None):
+    """Buka kamera index tertentu atau coba index 0–9 saat index adalah ``auto``."""
     candidates = range(10) if index == "auto" else [int(index)]
     for candidate in candidates:
         capture = cv2.VideoCapture(candidate)
@@ -102,10 +114,11 @@ def open_camera(index: int | str, width: int, height: int, fps: int,
 
 
 class LatestFrameCamera:
-    """Keep only the newest frame so inference never builds a stale queue."""
+    """Simpan hanya bingkai terbaru agar inferensi tidak mengantre bingkai lama."""
 
     def __init__(self, capture, reopen=None, reconnect_attempts: int = 3,
                  reconnect_delay_s: float = 0.5):
+        """Jalankan pembaca latar; koneksi dapat dibuka ulang bila tersedia fungsi reopen."""
         self.capture = capture
         self.reopen = reopen
         self.reconnect_attempts = max(0, int(reconnect_attempts))
@@ -121,8 +134,10 @@ class LatestFrameCamera:
         self.thread.start()
 
     def _try_reconnect(self) -> bool:
+        """Tutup dan buka kembali kamera sesuai jumlah percobaan yang diizinkan."""
         if self.reopen is None or self.reconnect_attempts <= 0:
             return False
+        # Hentikan capture yang gagal, jeda antar percobaan, lalu minta handle baru.
         for _ in range(self.reconnect_attempts):
             if self.stopped:
                 return False
@@ -145,12 +160,14 @@ class LatestFrameCamera:
         return False
 
     def _capture_loop(self) -> None:
+        """Baca kamera terus-menerus dan beritahukan pembaca saat frame berganti."""
         while not self.stopped:
             try:
                 ok, frame = self.capture.read()
             except Exception:
                 ok, frame = False, None
             if not ok or frame is None:
+                # Tanpa pemulihan, bangunkan pembaca dengan error agar tidak menunggu tanpa batas.
                 if self._try_reconnect():
                     continue
                 with self.condition:
@@ -164,7 +181,9 @@ class LatestFrameCamera:
                 self.condition.notify_all()
 
     def read(self, timeout_s: float) -> tuple[bool, object | None, float]:
+        """Ambil frame baru dalam batas timeout; waktu dibaca dari clock proses."""
         with self.condition:
+            # Sequence memastikan pemanggil hanya menerima frame yang lebih baru dari bacaan sebelumnya.
             available = self.condition.wait_for(
                 lambda: self.sequence > self.read_sequence or self.stopped or self.error,
                 timeout_s,
@@ -175,6 +194,7 @@ class LatestFrameCamera:
             return True, self.frame, self.frame_time
 
     def close(self) -> None:
+        """Hentikan thread pembaca dan lepaskan perangkat kamera."""
         self.stopped = True
         self.capture.release()
         with self.condition:
@@ -183,32 +203,34 @@ class LatestFrameCamera:
 
 
 class VideoFileFrames:
-    """Read video frames on the media clock, dropping frames when processing lags."""
+    """Baca video menurut clock media dan buang bingkai lama saat pemrosesan terlambat."""
 
     def __init__(self, capture, fallback_fps: float):
+        """Gunakan FPS video bila ada, atau fallback_fps untuk perhitungan interval."""
         self.capture = capture
-        # Use the file's frame rate when available, otherwise the configured camera rate.
+        # Gunakan frame rate berkas bila ada; jika tidak, pakai nilai kamera terkonfigurasi.
         self.fps = capture.get(cv2.CAP_PROP_FPS) or fallback_fps
         if self.fps <= 0:
             self.fps = fallback_fps
+        # Deadline frame berbasis waktu monotonic agar laju replay tidak bergantung jam dinding.
         self.frame_period = 1.0 / self.fps
         self.next_frame_at = time.monotonic()
         self.closed = False
 
     def restart(self) -> None:
-        """Rewind the file and start its media clock after setup/preflight."""
+        """Kembalikan video ke awal dan mulai ulang clock media setelah preflight."""
         if not self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0):
             raise RuntimeError("Unable to rewind the replay video before mission start")
         self.next_frame_at = time.monotonic()
 
     def read(self, timeout_s: float) -> tuple[bool, object | None, float]:
-        """Return the next frame due on the media clock, skipping stale frames."""
+        """Kembalikan frame berikutnya sesuai clock media dan lewatkan frame basi."""
         if self.closed:
             return False, None, time.monotonic()
         delay = self.next_frame_at - time.monotonic()
         if delay > 0:
             time.sleep(delay)
-        # Advance the source when inference overruns so commands do not lag media time.
+        # Lewati frame yang tertinggal saat inferensi lambat supaya perintah tidak makin terlambat.
         late_frames = int((time.monotonic() - self.next_frame_at) / self.frame_period)
         for _ in range(late_frames):
             if not self.capture.grab():
@@ -222,29 +244,37 @@ class VideoFileFrames:
         return ok, frame, frame_time
 
     def close(self) -> None:
+        """Tandai replay ditutup dan lepaskan objek capture video."""
         self.closed = True
         self.capture.release()
 
 
 class MavlinkLink:
+    """Kelola koneksi MAVLink, telemetry, dan pengiriman RC override ke autopilot."""
+
     def __init__(self, settings: dict):
-        """Initialize MAVLink discovery from validated, centralized settings."""
+        """Inisialisasi kandidat koneksi dan parameter kendali dari settings terpusat."""
         self._settings = settings
         self._candidates = discover_mavlink_candidates(
             settings["baud_rates"], settings["udp_endpoints"], settings["connection"],
             settings.get("tcp_endpoints", []),
         )
         self._auto_discovery = settings["connection"] == "auto"
+        # Batas probe per kandidat dibagi dari budget discovery keseluruhan saat mode otomatis.
         self._probe_timeout = settings["probe_timeout_s"]
         self._discovery_timeout = settings.get("discovery_timeout_s", 5.0)
         self._rate_hz: float | None = None
         self.connection = None
         self.last_heartbeat = 0.0
+        # Watchdog heartbeat memicu status tidak sehat dan pengiriman RC netral.
         self.heartbeat_timeout = settings["heartbeat_timeout_s"]
+        # Nomor kanal konfigurasi memakai indeks MAVLink 1-based.
         self.steering_channel, self.throttle_channel = settings["steering_channel"], settings["throttle_channel"]
         self.autopilot_id = None
         self.vehicle_type_id = None
         self.custom_mode = None
+        self.armed: bool | None = None
+        self._last_command_ack: tuple[int, int, float] | None = None
         self.firmware_version = None
         self.rc_channels: tuple[int | None, ...] = ()
         self.servo_outputs: tuple[int | None, ...] = ()
@@ -252,6 +282,7 @@ class MavlinkLink:
         self.battery_remaining_pct = None
         self.last_battery_update = 0.0
         self.operator_override_channel = settings.get("operator_override_channel")
+        # PWM pada/di atas ambang ini menandakan operator mengambil alih kendali.
         self.operator_override_pwm = settings.get("operator_override_pwm", 1800)
         self.manual_override_active = False
         self._telemetry_lock = threading.Lock()
@@ -281,6 +312,7 @@ class MavlinkLink:
 
     def _open_connection(self) -> bool:
         """Try candidates within one shared auto-discovery time budget."""
+        # Deadline bersama mencegah banyak endpoint memperpanjang pencarian tanpa batas.
         deadline = (
             time.monotonic() + self._discovery_timeout
             if self._auto_discovery else None
@@ -302,6 +334,7 @@ class MavlinkLink:
                     link.close()
                     return False
                 remaining_candidates = len(self._candidates) - candidate_index
+                # Alokasikan sisa waktu merata agar kandidat terakhir tetap sempat diuji.
                 probe_timeout = (
                     min(self._probe_timeout, remaining / remaining_candidates)
                     if remaining is not None else self._probe_timeout
@@ -319,6 +352,11 @@ class MavlinkLink:
                 self.autopilot_id = int(heartbeat.autopilot)
                 self.vehicle_type_id = int(heartbeat.type)
                 self.custom_mode = int(heartbeat.custom_mode)
+                base_mode = getattr(heartbeat, "base_mode", None)
+                if base_mode is not None:
+                    self.armed = bool(
+                        int(base_mode) & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+                    )
                 link.target_system = heartbeat.get_srcSystem()
                 link.target_component = heartbeat.get_srcComponent()
                 self._service_error = None
@@ -342,6 +380,7 @@ class MavlinkLink:
         """
         if self._service_thread is not None:
             try:
+                # Kirim netral sebelum menutup tautan yang hilang bila layanan masih berjalan.
                 self._send_rc_now(*self._neutral)
             except Exception:
                 pass
@@ -360,6 +399,7 @@ class MavlinkLink:
         return True
 
     def poll_telemetry(self) -> VehicleTelemetry:
+        """Baca pesan antrean apabila layanan latar belum aktif lalu buat snapshot."""
         if self._service_thread is None:
             self._read_messages()
         return self._telemetry_snapshot()
@@ -370,6 +410,7 @@ class MavlinkLink:
             return self.history.at(timestamp)
 
     def _read_messages(self) -> None:
+        """Sinkronkan pesan heartbeat, posisi, baterai, RC, dan servo ke state telemetri."""
         if self.connection is None:
             return
         while True:
@@ -389,15 +430,27 @@ class MavlinkLink:
                     self.autopilot_id = int(message.autopilot)
                     self.vehicle_type_id = int(message.type)
                     self.custom_mode = int(message.custom_mode)
+                    self.armed = bool(
+                        int(message.base_mode)
+                        & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+                    )
+                elif kind == "COMMAND_ACK":
+                    self._last_command_ack = (
+                        int(message.command),
+                        int(message.result),
+                        time.monotonic(),
+                    )
                 elif kind == "AUTOPILOT_VERSION":
                     version = int(message.flight_sw_version)
                     if version:
+                        # Versi MAVLink tersimpan sebagai tiga byte mayor/minor/patch teratas.
                         self.firmware_version = (
                             f"{(version >> 24) & 0xFF}.{(version >> 16) & 0xFF}."
                             f"{(version >> 8) & 0xFF}"
                         )
                 elif kind == "GLOBAL_POSITION_INT":
                     if message.hdg != 65535:
+                        # Heading GLOBAL_POSITION_INT memakai satuan centidegree; 65535 berarti invalid.
                         self.heading_deg = message.hdg / 100.0
                 elif kind == "VFR_HUD":
                     self.heading_deg = float(message.heading) % 360
@@ -409,21 +462,25 @@ class MavlinkLink:
                     pwm = getattr(message, f"chan{self.operator_override_channel}_raw", 0)
                     self.manual_override_active = pwm >= self.operator_override_pwm
                 if kind == "RC_CHANNELS":
+                    # Nilai di luar rentang PWM lazim dianggap belum tersedia, bukan telemetri valid.
                     self.rc_channels = tuple(
                         value if 800 <= value <= 2200 else None
                         for value in (int(getattr(message, f"chan{index}_raw", 0)) for index in range(1, 19))
                     )
                 elif kind == "SERVO_OUTPUT_RAW":
+                    # Simpan kanal servo keluaran terpisah dari kanal RC masukan.
                     self.servo_outputs = tuple(
                         value if 800 <= value <= 2200 else None
                         for value in (int(getattr(message, f"servo{index}_raw", 0)) for index in range(1, 17))
                     )
 
     def _telemetry_snapshot(self) -> VehicleTelemetry:
+        """Ambil satu snapshot telemetri terkunci dan masukkan ke riwayat sinkronisasi."""
         now = time.monotonic()
         with self._telemetry_lock:
             snapshot = VehicleTelemetry(
                 heartbeat_ok=(self._service_error is None and now - self.last_heartbeat <= self.heartbeat_timeout),
+                armed=self.armed,
                 heading_deg=self.heading_deg,
                 speed_mps=self.speed_mps,
                 battery_remaining_pct=self.battery_remaining_pct,
@@ -440,7 +497,74 @@ class MavlinkLink:
             self.history.append(snapshot)
             return snapshot
 
+    def set_armed(self, armed: bool, timeout_s: float) -> None:
+        """Kirim ARM/DISARM tanpa force flag dan tunggu ACK serta heartbeat konfirmasi."""
+        if timeout_s <= 0:
+            raise ValueError("ARM/DISARM timeout must be positive")
+        if self.connection is None:
+            raise ConnectionError("MAVLink connection is not open")
+
+        telemetry = self.poll_telemetry()
+        if not telemetry.heartbeat_ok:
+            raise ConnectionError("Cannot change armed state without a live autopilot heartbeat")
+        if telemetry.armed is None:
+            raise RuntimeError("Autopilot heartbeat does not report armed state")
+        if telemetry.manual_override_active:
+            self.hand_over_control()
+            raise RuntimeError("Operator manual override is active")
+        if telemetry.armed == armed:
+            return
+
+        command = mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM
+        with self._telemetry_lock:
+            self._last_command_ack = None
+        self.connection.mav.command_long_send(
+            self.connection.target_system,
+            self.connection.target_component,
+            command,
+            0,
+            1.0 if armed else 0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        )
+
+        accepted = mavutil.mavlink.MAV_RESULT_ACCEPTED
+        in_progress = mavutil.mavlink.MAV_RESULT_IN_PROGRESS
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self._service_thread is None:
+                self._read_messages()
+            telemetry = self._telemetry_snapshot()
+            with self._telemetry_lock:
+                ack = self._last_command_ack
+            if telemetry.manual_override_active:
+                self.hand_over_control()
+                raise RuntimeError("Operator manual override activated during ARM/DISARM")
+            if ack is not None and ack[0] == command:
+                if ack[1] not in (accepted, in_progress):
+                    raise RuntimeError(
+                        f"Autopilot rejected {'ARM' if armed else 'DISARM'} "
+                        f"command (MAV_RESULT={ack[1]})"
+                    )
+                if ack[1] == accepted and telemetry.heartbeat_ok and telemetry.armed == armed:
+                    return
+            if not telemetry.heartbeat_ok:
+                raise ConnectionError(
+                    f"MAVLink heartbeat lost while waiting for "
+                    f"{'ARM' if armed else 'DISARM'} confirmation"
+                )
+            time.sleep(0.05)
+        raise TimeoutError(
+            f"Autopilot did not confirm {'ARM' if armed else 'DISARM'} "
+            f"within {timeout_s:.1f}s"
+        )
+
     def collect_diagnostics(self, duration_s: float = 1.0) -> VehicleTelemetry:
+        """Kumpulkan telemetri selama durasi dan kembalikan snapshot terakhir."""
         deadline = time.monotonic() + duration_s
         while time.monotonic() < deadline:
             self.poll_telemetry()
@@ -449,6 +573,7 @@ class MavlinkLink:
 
     def read_parameter(self, name: str, timeout_s: float = 1.0,
                        attempts: int = 3) -> float:
+        """Baca parameter MAVLink 1–16 karakter dengan batas waktu dan jumlah percobaan."""
         if not name or len(name) > 16:
             raise ValueError("MAVLink parameter name must contain 1 to 16 characters")
         if timeout_s <= 0 or attempts < 1:
@@ -457,6 +582,7 @@ class MavlinkLink:
             raise ConnectionError("MAVLink connection is not open")
 
         encoded_name = name.encode("ascii")
+        # Setiap percobaan memiliki timeout sendiri; abaikan balasan parameter lain.
         for _ in range(attempts):
             self.connection.mav.param_request_read_send(
                 self.connection.target_system,
@@ -481,6 +607,7 @@ class MavlinkLink:
         raise TimeoutError(f"Timed out reading MAVLink parameter {name}")
 
     def verify_sitl_boat_output_mapping(self) -> dict[str, float]:
+        """Validasi pemetaan SERVO autopilot untuk mode twin-thruster SITL."""
         if (self.steering_channel, self.throttle_channel) != (1, 3):
             raise ValueError(
                 "Twin-thruster SITL requires RC steering_channel=1 and throttle_channel=3"
@@ -509,6 +636,7 @@ class MavlinkLink:
         return actual
 
     def _stop_service(self) -> None:
+        """Minta thread pengirim RC berhenti dan tunggu hingga selesai."""
         if self._service_thread is not None:
             self._service_stop.set()
             self._service_thread.join(timeout=1.0)
@@ -516,9 +644,11 @@ class MavlinkLink:
 
     def start_background(self, rate_hz: float, command_timeout_s: float,
                          steering_center: int, throttle_stop: int) -> None:
+        """Mulai pengirim RC berkala; PWM tengah dan stop menjadi nilai aman."""
         if self._service_thread is not None:
             return
         self._rate_hz = rate_hz
+        # Kondisi ini dipakai jika perintah basi, heartbeat hilang, atau thread gagal.
         self._neutral = (steering_center, throttle_stop)
         self._command_timeout = command_timeout_s
         self._service_stop.clear()
@@ -526,6 +656,8 @@ class MavlinkLink:
         self._service_thread.start()
 
     def _service_loop(self, rate_hz: float) -> None:
+        """Kirim perintah terbaru pada interval; kirim neutral saat kedaluwarsa atau tidak sehat."""
+        # Jangan membagi dengan nol/angka negatif; interval selanjutnya mengikuti rate efektif.
         send_interval = 1.0 / max(rate_hz, 1.0)
         next_send = time.monotonic()
         try:
@@ -536,6 +668,7 @@ class MavlinkLink:
                     with self._command_lock:
                         command, command_time = self._command, self._command_time
                     telemetry = self._telemetry_snapshot()
+                    # Gagal aman ke neutral ketika belum ada perintah baru atau heartbeat kedaluwarsa.
                     if command is None or now - command_time > self._command_timeout or not telemetry.heartbeat_ok:
                         self._send_rc_now(*self._neutral)
                     else:
@@ -551,8 +684,12 @@ class MavlinkLink:
                 pass
 
     def _send_rc_now(self, steering_pwm: int, throttle_pwm: int) -> None:
+        """Kirim PWM ke kanal RC MAVLink; pemetaan servo fisik tetap di autopilot."""
         if self.connection is None or self._released:
             return
+        # Nilai ini dikirim sebagai input RC ke autopilot; output servo fisik
+        # tetap ditentukan oleh pemetaan fungsi SERVOx di autopilot.
+        # List memakai indeks 0-based, sehingga kanal MAVLink 1-based dikurangi satu.
         channels = [0] * 8
         channels[self.steering_channel - 1] = int(steering_pwm)
         channels[self.throttle_channel - 1] = int(throttle_pwm)
@@ -573,20 +710,24 @@ class MavlinkLink:
         self.release_rc()
 
     def send_rc(self, steering_pwm: int, throttle_pwm: int) -> None:
+        """Antrikan PWM atau kirim langsung jika thread pengirim belum aktif."""
         if self.connection is None or self._released:
             return
         if self._service_thread is not None:
             with self._command_lock:
+                # Thread layanan membaca pasangan PWM beserta waktunya secara terkunci.
                 self._command = (int(steering_pwm), int(throttle_pwm))
                 self._command_time = time.monotonic()
         else:
             self._send_rc_now(steering_pwm, throttle_pwm)
 
     def close(self) -> None:
+        """Hentikan layanan, lepaskan override RC, lalu tutup tautan MAVLink."""
         if self.connection:
             if self._service_thread is not None:
                 self._stop_service()
                 try:
+                    # Netral dahulu, kemudian nol membebaskan override dan menyerahkan radio ke pilot.
                     self._send_rc_now(*self._neutral)
                     self.release_rc()
                 except Exception:
@@ -598,6 +739,7 @@ class MavlinkLink:
             self.connection = None
 
     def release_rc(self) -> None:
+        """Kirim delapan kanal bernilai nol agar autopilot mengembalikan kendali radio."""
         if self.connection is None:
             return
         self.connection.mav.rc_channels_override_send(

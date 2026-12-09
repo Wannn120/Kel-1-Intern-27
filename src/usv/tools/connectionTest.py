@@ -1,3 +1,5 @@
+"""Uji diagnostik koneksi kamera, persepsi, dan MAVLink tanpa menggerakkan aktuator."""
+
 import argparse
 
 from usv.core.config import load_config
@@ -6,6 +8,8 @@ from usv.object_detection.factory import create_detector
 
 
 def main() -> int:
+    """Jalankan pemeriksaan satu per satu; nilai kembali 0 jika semua lulus, selain itu 1."""
+    # Parser memisahkan jalur konfigurasi dan pemilihan sumber/persepsi.
     parser = argparse.ArgumentParser(
         description="Read-only diagnostics for camera, perception model, and MAVLink"
     )
@@ -20,8 +24,9 @@ def main() -> int:
     if args.connection:
         config["mavlink"]["connection"] = args.connection
 
-    failures = []
+    failures = []  # Kumpulkan kegagalan agar alat tetap menguji semua komponen.
     camera_frame = None
+    # Pemeriksaan kamera hanya membaca satu frame uji, lalu melepas perangkat.
     try:
         capture, camera_index = open_camera(
             args.camera, config["camera"]["width"], config["camera"]["height"],
@@ -41,6 +46,7 @@ def main() -> int:
         failures.append(f"Webcam: {error}")
         print(f"[FAIL] Webcam: {error}")
 
+    # Gunakan detektor sesuai backend yang dipilih untuk menguji inferensi.
     try:
         detector = create_detector(config)
         if camera_frame is not None:
@@ -54,9 +60,10 @@ def main() -> int:
         failures.append(f"Perception: {error}")
         print(f"[FAIL] Perception: {error}")
 
-    link = None
+    link = None  # Ditutup di finally meskipun pengambilan diagnostik gagal.
     try:
         link = MavlinkLink(config["mavlink"])
+        # Ambil telemetri saja: pemeriksaan ini tidak mengirim perintah RC/servo.
         telemetry = link.collect_diagnostics()
         print("[OK] Heartbeat MAVLink diterima (pemeriksaan read-only).")
         print(f"     Autopilot={telemetry.autopilot_id}, vehicle={telemetry.vehicle_type_id}, "

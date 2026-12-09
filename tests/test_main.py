@@ -71,3 +71,9 @@ def test_sitl_video_actuators_cannot_skip_operator_prompt():
             "--enable-actuators", "--start",
         ])
     assert error.value.code == 2
+
+
+def test_actuators_cannot_skip_auto_arm_confirmation():
+    with pytest.raises(SystemExit) as error:
+        main(["--enable-actuators", "--start"])
+    assert error.value.code == 2

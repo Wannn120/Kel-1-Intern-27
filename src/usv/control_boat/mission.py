@@ -1,3 +1,5 @@
+"""FSM misi kapal: gate, buoy hitam, pencarian finish, pendekatan, dan stop."""
+
 from pathlib import Path
 import time
 
@@ -9,7 +11,10 @@ from usv.core.types import Detection, MissionDecision, MissionState, MissionTran
 
 
 class MissionController:
+    """Simpan state misi dan hasilkan satu keputusan kontrol per frame."""
+
     def __init__(self, config: dict):
+        """Inisialisasi FSM beserta state konfirmasi dan riwayat transisi."""
         self.config = config["mission"]
         self.camera = config.get("camera", {})
         self.safety = config["safety"]
@@ -43,6 +48,7 @@ class MissionController:
         self.transitions: list[MissionTransition] = []
 
     def start(self, now: float | None = None) -> None:
+        """Reset misi ke PREFLIGHT agar instance dapat memulai run baru."""
         self.started_at = self.state_started_at = time.monotonic() if now is None else now
         self.state = MissionState.PREFLIGHT
         self.preflight_ok = False
@@ -73,6 +79,7 @@ class MissionController:
         self.arc_turn_completed = False
 
     def _transition(self, state: MissionState, now: float, reason: str = "") -> None:
+        """Catat perubahan state beserta alasan untuk log/transisi misi."""
         if state != self.state:
             self.transitions.append(MissionTransition(now, self.state, state, reason))
         self.state = state
@@ -95,8 +102,11 @@ class MissionController:
         candidates: list[tuple[tuple[float, float], tuple[Detection, Detection]]] = []
         for green in greens:
             for red in reds:
+                # Gate valid harus menempatkan buoy hijau di kiri buoy merah.
                 if green.center_x >= red.center_x:
                     continue
+                # Skor memihak pasangan besar/dekat dengan ukuran serupa dan
+                # dasar box sejajar; ini mengurangi pasangan silang antar-gate.
                 max_height = max(green.height, red.height, 1.0)
                 size_similarity = min(green.height, red.height) / max_height
                 bottom_delta = abs((green.y + green.height) - (red.y + red.height))
@@ -114,7 +124,9 @@ class MissionController:
 
     def _gate_target_x(self, green: Detection | None, red: Detection | None,
                        width: int, content_height: int) -> float | None:
+        """Pilih titik lintasan di tengah celah gate atau sisi aman marker tunggal."""
         center = width / 2
+        # Sisakan margin 4% lebar gambar di tiap sisi agar target tidak menempel buoy.
         clearance = width * 0.04
         if green is not None and red is not None:
             opening_left = green.x + green.width
@@ -125,6 +137,8 @@ class MissionController:
         marker = green or red
         if marker is None:
             return None
+        # Dengan satu buoy saja, belok menghindar hanya jika marker dekat dan
+        # menutup koridor tengah; selain itu pertahankan target di tengah frame.
         blocks_center = (
             marker.height / content_height >= self.config["gate_near_height_ratio"]
             and abs(marker.center_x - center) <= width * 0.18
@@ -139,6 +153,8 @@ class MissionController:
                         second: tuple[Detection, Detection], frame_width: int) -> bool:
         """Associate successive observations with the same physical gate."""
         for previous, current in zip(first, second, strict=True):
+            # Batas gerak mengikuti ukuran box: objek dekat boleh berpindah lebih
+            # jauh antar-frame dibanding objek kecil/jauh.
             max_height = max(previous.height, current.height, 1.0)
             max_distance = max(frame_width * 0.025, max_height * 1.25)
             center_distance = float(np.hypot(
@@ -151,16 +167,19 @@ class MissionController:
         return True
 
     def _square_sharpness(self, frame: np.ndarray, square: Detection) -> float | None:
+        """Ukur ketajaman crop square dan tolak box yang tidak valid/terpotong."""
         height, width = frame.shape[:2]
         margin = self.config["square_margin_px"]
         inside = (square.x >= margin and square.y >= margin
                   and square.x + square.width <= width - margin
                   and square.y + square.height <= height - margin)
         aspect_error = abs(square.width / max(square.height, 1) - 1.0)
+        # Luas relatif dan rasio sisi menyaring crop yang terlalu kecil atau bukan persegi.
         area_ratio = square.area / (width * height)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         crop = gray[int(square.y):int(square.y + square.height),
                 int(square.x):int(square.x + square.width)]
+        # Varians Laplacian yang lebih tinggi menandakan detail/tepi crop lebih tajam.
         sharpness = cv2.Laplacian(crop, cv2.CV_64F).var() if crop.size else 0.0
         valid = (inside and aspect_error <= self.config["square_max_aspect_error"]
                  and area_ratio >= self.config["square_min_area_ratio"])
@@ -180,6 +199,7 @@ class MissionController:
 
     def _capture_square_burst(self, frame: np.ndarray, square: Detection,
                               detections: list[Detection] | None = None) -> bool:
+        """Ambil beberapa frame square dan simpan yang paling tajam jika lolos ambang."""
         sharpness = self._square_sharpness(frame, square)
         if sharpness is None:
             self.photo_burst.clear()
@@ -238,13 +258,16 @@ class MissionController:
     def _left_waypoint(self, frame_width: int) -> float:
         center = frame_width / 2
         bias = self.config.get("black_arc_steer_bias", -0.25)
+        # Bias negatif menggeser target ke kiri; clip memastikan titik tetap di frame.
         return float(np.clip(center + bias * center, 0, frame_width - 1))
 
     def _black_pass_target(self, black: Detection | None, frame_width: int) -> float | None:
         if black is None:
             return self.last_black_pass_target_x
         image_center = frame_width / 2
+        # Skala target kalibrasi dari frame 511 px ke lebar frame aktual.
         desired_black_x = self.config["black_buoy_target_x"] * frame_width / 511
+        # Geser titik kapal sebesar selisih posisi buoy dari target yang diinginkan.
         target = float(np.clip(
             image_center + black.center_x - desired_black_x, 0, frame_width - 1,
         ))
@@ -258,23 +281,36 @@ class MissionController:
             self.arc_target_heading = None
             return
         turn_degrees = self.config.get("arc_search_heading_deg", 90.0)
+        # Heading turun berarti belok kiri dalam konvensi kompas derajat ini;
+        # modulo 360 menjaga target tetap valid saat melewati 0 derajat.
         self.arc_target_heading = (heading_deg - turn_degrees) % 360.0
 
     def _heading_hold_bias(self, heading_deg: float | None) -> float:
         if self.arc_target_heading is None or heading_deg is None:
             return 0.0
+        # Normalisasi selisih ke -180..180 agar pengendali memilih belokan terpendek.
         delta = (self.arc_target_heading - heading_deg + 180.0) % 360.0 - 180.0
         gain = self.config.get("arc_heading_hold_gain", 0.35)
+        # Ubah error heading 90 derajat menjadi bias terbatas, lalu skala dengan gain.
         return max(-1.0, min(1.0, delta / 90.0)) * gain
 
     def step(self, detections: list[Detection], frame: np.ndarray,
              now: float | None = None, heading_deg: float | None = None,
              content_rect: tuple[int, int, int, int] | None = None) -> MissionDecision:
+        """Majukan FSM satu frame dan kembalikan target serta batas perilaku kontrol.
+
+        ``detections`` berisi hasil detektor/tracker; ``heading_deg`` opsional
+        untuk heading hold. ``content_rect`` membatasi perhitungan ke gambar
+        aktual jika frame diberi letterbox.
+        """
         now = time.monotonic() if now is None else now
+        # State terminal selalu meminta stop dan tidak memproses target baru.
         if self.state in (MissionState.DONE, MissionState.SAFE_STOP, MissionState.ABORT):
             return MissionDecision(self.state, None, None, 0, stop=True, reason=self.state.value)
+        # Batas waktu global mencegah FSM tetap aktif tanpa akhir.
         if now - self.started_at > self.safety["max_mission_s"]:
             return self.safe_stop("mission timeout", now)
+        # Misi belum bergerak ke fase lintasan sampai preflight ditandai lulus.
         if self.state == MissionState.PREFLIGHT:
             if not self.preflight_ok:
                 return MissionDecision(
@@ -293,6 +329,7 @@ class MissionController:
             raise ValueError("content_rect must be a positive region inside the frame")
         black, blue, square = (self._largest(detections, label) for label in ("bk", "be", "sy"))
 
+        # Fase 1: pilih gate terdekat, konfirmasi kedekatan, lalu hitung gate saat hilang.
         if self.state == MissionState.S1_GATES:
             gate_pairs = self._gate_pairs(detections)
             selected_pair = gate_pairs[0] if gate_pairs else None
@@ -316,6 +353,8 @@ class MissionController:
             green = self._largest(detections, "bg")
             red = self._largest(detections, "br")
             fresh_detections = [item for item in detections if not item.tracked]
+            # Hanya deteksi segar yang boleh mengonfirmasi gate dekat; prediksi tracker
+            # tidak cukup untuk menyatakan kapal benar-benar melewati gate.
             fresh_green = self._largest(fresh_detections, "bg")
             fresh_red = self._largest(fresh_detections, "br")
             gate_detection = None
@@ -335,6 +374,7 @@ class MissionController:
             else:
                 target = None
             if target is not None:
+                # Batasi perpindahan target gate per frame untuk meredam jitter deteksi.
                 max_step = width * 0.1
                 if self.last_gate_target_x is not None:
                     target = self.last_gate_target_x + float(np.clip(
@@ -356,6 +396,8 @@ class MissionController:
                 if fresh_active_pair is not None else None
             )
             fresh_distance = self._distance_to(fresh_gate_detection, frame)
+            # Gate dianggap dekat dari tinggi box relatif konten atau jarak metrik
+            # yang sudah dikalibrasi; hanya deteksi segar yang dihitung.
             fresh_near = (fresh_gate_detection is not None and (
                 fresh_gate_detection.height / content_height >= self.config["gate_near_height_ratio"]
                 or self._metric_near(fresh_distance, "gate_near_distance_m")
@@ -391,11 +433,13 @@ class MissionController:
                                    reason=f"gate {self.gates_passed}/{self.config['gates_required']}",
                                    distance_m=distance)
 
+        # Fase 2a: dekati bk sampai ukuran box atau jarak terkalibrasi mengonfirmasi dekat.
         if self.state == MissionState.S2_APPROACH_BK:
             fresh_black = black if black is not None and not black.tracked else None
             distance = self._distance_to(fresh_black, frame)
             bbox_near = (fresh_black is not None
                          and fresh_black.height / content_height >= self.config["black_near_height_ratio"])
+            # Konfirmasi berturut-turut mencegah satu frame noisy memulai manuver pass.
             self.black_near_confirmations = (
                 self.black_near_confirmations + 1 if bbox_near else 0
             )
@@ -416,11 +460,14 @@ class MissionController:
                 reason="pass bk on its right", distance_m=distance,
             )
 
+        # Fase 2b: lewati bk di sisi kanan; setelah terkonfirmasi keluar kiri, mulai busur.
         if self.state == MissionState.S2_PASS_BK:
             # Only a fresh detection proves the buoy; a tracker prediction must
             # not keep the boat pushing forever after bk has left the frame.
             fresh_black = black if black is not None and not black.tracked else None
             distance = self._distance_to(fresh_black, frame)
+            # Buoy harus teramati segar di sisi kiri pada beberapa frame sebelum
+            # dinyatakan terlewati; prediksi tracker tidak cukup untuk transisi.
             exited = (fresh_black is not None
                       and fresh_black.center_x / width <= self.config["black_exit_x_ratio"])
             self.black_exit_confirmations = (
@@ -461,6 +508,7 @@ class MissionController:
                                            else "clear black buoy with heading hold"),
                                    distance_m=distance)
 
+        # Fase 2c: belok kiri menuju be, dengan batas heading/waktu agar pencarian terbatas.
         if self.state == MissionState.S2_ARC_TO_BE:
             photo_now = self._maybe_capture_square(frame, square, detections)
             distance = self._distance_to(blue, frame)
@@ -510,6 +558,7 @@ class MissionController:
                                    steer_bias=steer_bias, photo_taken=photo_now, reason=reason,
                                    distance_m=distance)
 
+        # Fallback pencarian finish; batas waktu berakhir dengan SAFE_STOP.
         if self.state == MissionState.SEARCH:
             self._confirm_blue(blue)
             photo_now = self._maybe_capture_square(frame, square, detections)
@@ -537,6 +586,7 @@ class MissionController:
                                    photo_taken=photo_now, reason=reason,
                                    distance_m=distance)
 
+        # Fase finish: hanya selesaikan setelah buoy dekat lalu hilang beberapa frame.
         if self.state == MissionState.S3_APPROACH_BE:
             photo_now = self._maybe_capture_square(frame, square, detections)
             fresh_blue = blue if blue is not None and not blue.tracked else None
@@ -588,5 +638,6 @@ class MissionController:
         return MissionDecision(self.state, None, None, 0, stop=True, reason=self.state.value)
 
     def safe_stop(self, reason: str, now: float | None = None) -> MissionDecision:
+        """Pindahkan FSM ke SAFE_STOP dan hasilkan keputusan throttle-stop."""
         self._transition(MissionState.SAFE_STOP, time.monotonic() if now is None else now, reason)
         return MissionDecision(self.state, None, None, 0, stop=True, reason=reason)

@@ -1,9 +1,12 @@
+"""Wrapper aman untuk meneruskan opsi misi nyata ke entry point utama aplikasi."""
+
 import argparse
 
 from usv.main import main as run_mission
 
 
 def main() -> int:
+    """Kumpulkan opsi CLI, set pengendali aktuator aktif secara eksplisit, lalu jalankan misi."""
     parser = argparse.ArgumentParser(
         description="Run the real camera-guided boat mission with the flight controller"
     )
@@ -14,10 +17,12 @@ def main() -> int:
                         default="openvino")
     parser.add_argument("--save-video", action="store_true")
     parser.add_argument("--no-display", action="store_true")
+    # required=True memaksa operator menyertakan flag izin; prompt/preflight utama tetap berlaku.
     parser.add_argument("--enable-actuators", action="store_true", required=True,
                         help="Explicitly enable RC override; preflight and operator prompt remain active")
     args = parser.parse_args()
 
+    # Argumen diteruskan ke usv.main agar mekanisme preflight tetap ditangani oleh titik masuk utama.
     forwarded = [
         "--camera", args.camera,
         "--backend", args.backend,

@@ -1,176 +1,145 @@
-# =============================================================
-# TUNABLE PARAMETERS - ubah parameter operasi di file ini
-# =============================================================
+# PARAMETER OPERASI - ubah nilai di bagian yang sesuai, bukan di source code.
 # Semua nilai berikut dimuat melalui src/usv/core/config.py. Untuk variasi
 # berulang, gunakan profil config baru; jangan hard-code nilai ke modul.
 camera:
-  index: auto
-  width: 511
-  height: 511
-  fps: 30
-  # Coba buka ulang kamera bila capture berhenti menghasilkan frame.
-  reconnect_attempts: 3
-  reconnect_delay_s: 0.5
-  # Set nilai manual (mis. -6) bila kamera mendukung; null = biarkan auto.
-  exposure: null
-  # Kalibrasi jarak monokular: FOV horizontal kamera, atau focal length piksel
-  # yang diukur pada focal_reference_width. Salah satu sumber dipakai.
-  horizontal_fov_deg: 62.0
-  focal_length_px: null
-  focal_reference_width: 511
+  index: auto  # auto mencari kamera index 0-9; bisa diganti dengan nomor kamera tertentu.
+  width: 511  # Lebar frame yang diminta dari kamera dan dipakai pipeline pemrosesan.
+  height: 511  # Tinggi frame yang diminta dari kamera dan dipakai pipeline pemrosesan.
+  fps: 30  # Target frame rate saat membuka kamera; perangkat bisa memberi nilai berbeda.
+  reconnect_attempts: 3  # Jumlah percobaan membuka ulang kamera setelah frame gagal.
+  reconnect_delay_s: 0.5  # Jeda antar percobaan reconnect, dalam detik.
+  exposure: null  # Nilai exposure manual; null berarti kamera memakai pengaturan otomatis.
+  horizontal_fov_deg: 62.0  # FOV horizontal kamera untuk estimasi jarak visual; kalibrasikan dulu.
+  focal_length_px: null  # Focal length hasil kalibrasi dalam piksel; null berarti gunakan FOV di atas.
+  focal_reference_width: 511  # Lebar gambar saat focal_length_px dikalibrasi.
 model:
-  xml: best_int8_openvino_model/best.xml
-  # Keep low-confidence be/sy detections; the replay loses them at higher cutoffs.
-  confidence: 0.10
-  nms_iou: 0.70
-  input_size: 512
+  xml: best_int8_openvino_model/best.xml  # Path model OpenVINO .xml; file .bin pasangannya harus tersedia.
+  confidence: 0.10  # Ambang confidence deteksi; lebih rendah menambah deteksi lemah/noisy.
+  nms_iou: 0.70  # Ambang tumpang tindih untuk menekan bounding box duplikat.
+  input_size: 512  # Ukuran input yang diharapkan model; sesuaikan dengan model terlatih.
 perception:
-  backend: openvino
-  # Keputusan berjalan pada cadence ini di semua perangkat; live actuator mode
-  # SAFE_STOP bila loop tertinggal terlalu lama. Offline replay memproses semua frame.
-  control_rate_hz: 10
-  # Fusion OpenVINO/HSV: refine only same-class detections above this IoU.
-  hsv_refinement_iou: 0.20
+  backend: openvino  # Backend deteksi utama, misalnya openvino atau hsv sesuai implementasi.
+  control_rate_hz: 10  # Frekuensi loop keputusan; live dapat SAFE_STOP jika loop tertinggal, replay memproses semua frame.
+  hsv_refinement_iou: 0.20  # IoU minimum agar deteksi HSV sekelas boleh memperbaiki box OpenVINO.
+# Pengaturan segmentasi dan penyaringan kandidat untuk backend HSV.
 hsv:
-  roi_top_ratio: 0.0
-  blur_kernel: 5
-  morphology_kernel: 5
-  minimum_area: 120
-  maximum_area_ratio: 0.60
+  roi_top_ratio: 0.0  # Proporsi bagian atas frame yang dipotong dari area pencarian HSV.
+  blur_kernel: 5  # Ukuran kernel blur untuk meredam noise; umumnya gunakan bilangan ganjil.
+  morphology_kernel: 5  # Ukuran kernel operasi morfologi untuk membersihkan mask warna.
+  minimum_area: 120  # Luas kontur minimum dalam piksel agar dianggap kandidat objek.
+  maximum_area_ratio: 0.60  # Tolak kontur yang menutupi proporsi frame lebih besar dari nilai ini.
   # Tolak frame yang terlalu silau sebelum deteksi dipakai.
-  bright_v: 245
-  max_mean_v: 245
-  max_bright_fraction: 0.85
+  bright_v: 245  # Batas nilai brightness HSV yang dianggap sangat terang/silau.
+  max_mean_v: 245  # Batas rata-rata brightness frame sebelum frame ditolak.
+  max_bright_fraction: 0.85  # Proporsi maksimum piksel sangat terang yang masih diterima.
   # Berapa lama frame silau boleh diabaikan sebelum SAFE_STOP.
-  max_rejected_s: 3.0
-  clahe:
-    enabled: false
-    clip_limit: 2.0
-    tile_grid_size: [8, 8]
-  buoy:
-    minimum_circularity: 0.28
-    aspect_min: 0.35
-    aspect_max: 2.8
-  square:
-    epsilon: 0.03
-    maximum_aspect_error: 0.35
-    minimum_solidity: 0.75
-  # Rentang warna berada di config/hsv_ranges.yaml (overlay otomatis).
+  max_rejected_s: 3.0  # Lama maksimum frame silau boleh ditolak sebelum sistem SAFE_STOP.
+  clahe:  # Pengaturan peningkatan kontras lokal; dinonaktifkan secara default.
+    enabled: false  # Aktifkan CLAHE bila perlu memperbaiki kontras lokal gambar.
+    clip_limit: 2.0  # Batas peningkatan kontras CLAHE; berlaku jika enabled true.
+    tile_grid_size: [8, 8]  # Jumlah tile CLAHE pada arah lebar dan tinggi.
+  buoy:  # Bentuk kontur yang diterima sebagai kandidat buoy oleh HSV.
+    minimum_circularity: 0.28  # Circularity kontur minimum untuk kandidat buoy.
+    aspect_min: 0.35  # Rasio sisi bounding box minimum kandidat buoy.
+    aspect_max: 2.8  # Rasio sisi bounding box maksimum kandidat buoy.
+  square:  # Bentuk kontur yang diterima sebagai kandidat objek persegi oleh HSV.
+    epsilon: 0.03  # Toleransi aproksimasi kontur sebagai fraksi keliling.
+    maximum_aspect_error: 0.35  # Selisih maksimum rasio sisi dari bentuk persegi.
+    minimum_solidity: 0.75  # Solidity minimum (luas kontur dibagi luas convex hull).
+  # Rentang warna HSV terpisah di config/hsv_ranges.yaml dan digabung saat konfigurasi dimuat.
 mavlink:
-  connection: auto
-  mapping_confirmed: false
-  baud_rates: [57600, 115200, 921600]
-  # Endpoint TCP lokal ArduRover SITL yang dijalankan Mission Planner.
-  tcp_endpoints: [tcp:127.0.0.1:5762, tcp:127.0.0.1:5763]
-  # Forwarding MAVLink Mission Planner ke host/port UDP (jika diaktifkan).
-  udp_endpoints: [udp:127.0.0.1:14550, udp:127.0.0.1:14551, udp:127.0.0.1:14552]
-  heartbeat_timeout_s: 2.0
-  probe_timeout_s: 0.8
-  # One total budget for the full serial -> TCP -> UDP auto-discovery sequence.
-  discovery_timeout_s: 5.0
-  command_rate_hz: 10
-  # Buffer telemetry untuk menyelaraskan frame kamera dengan snapshot telemetry.
-  telemetry_history_size: 120
-  telemetry_sync_tolerance_s: 0.25
-  steering_channel: 1
-  throttle_channel: 3
-  operator_override_channel: null
-  operator_override_pwm: 1800
+  connection: auto  # auto mencari serial/TCP/UDP; atau isi endpoint MAVLink tertentu.
+  mapping_confirmed: false  # Tetap false sampai channel dan PWM fisik diuji serta dicatat.
+  baud_rates: [57600, 115200, 921600]  # Baud rate yang dicoba saat discovery port serial.
+  tcp_endpoints: [tcp:127.0.0.1:5762, tcp:127.0.0.1:5763]  # Endpoint TCP SITL lokal yang dicoba.
+  udp_endpoints: [udp:127.0.0.1:14550, udp:127.0.0.1:14551, udp:127.0.0.1:14552]  # Endpoint UDP yang dicoba.
+  heartbeat_timeout_s: 2.0  # Batas usia heartbeat; lebih lama dianggap koneksi hilang.
+  probe_timeout_s: 0.8  # Waktu maksimum menunggu heartbeat dari satu kandidat.
+  discovery_timeout_s: 5.0  # Total budget discovery serial, TCP, dan UDP dalam detik.
+  command_rate_hz: 10  # Frekuensi pengiriman RC override selama service berjalan.
+  telemetry_history_size: 120  # Jumlah snapshot telemetry yang disimpan untuk pencocokan frame.
+  telemetry_sync_tolerance_s: 0.25  # Selisih waktu maksimum frame-telemetry yang dianggap cocok.
+  steering_channel: 1  # Nomor input RC autopilot untuk perintah kemudi; verifikasi mapping fisik.
+  throttle_channel: 3  # Nomor input RC autopilot untuk perintah throttle; verifikasi mapping fisik.
+  operator_override_channel: null  # Channel switch takeover manual; null berarti tidak dipantau software.
+  operator_override_pwm: 1800  # Ambang PWM switch yang menandakan operator mengambil alih.
 control:
-  frame_width: 511
-  frame_height: 511
-  center_x: 255.5
-  zone_left_x: 230
-  zone_center_x: 255.5
-  zone_right_x: 280
-  kp: 0.65
-  # Avoid derivative steering spikes when detector box centers move frame-to-frame.
-  kd: 0.0
-  # PWM delta per unit normalized target error; tune after verifying servo mapping.
-  steering_pwm_per_error: 250
-  steering_pwm_center: 1500
-  steering_pwm_min: 1300
-  steering_pwm_max: 1700
-  steering_inverted: false
-  throttle_pwm_stop: 1500
-  throttle_pwm_min: 1500
-  throttle_pwm_max: 1650
-  max_pwm_change_per_s: 180
-  # Bounding-box distance adaptation: stronger steering near, softer far away.
-  adaptive_near_distance_m: 0.8
-  adaptive_far_distance_m: 4.0
-  near_object_steering_gain: 1.5
-  far_object_steering_gain: 0.75
-  # Reverse dilarang pada runner misi; permintaan recovery reverse jadi SAFE_STOP.
-  reverse_enabled: false
-  reverse_pwm: 1450
-  reverse_pulse_s: 1.0
-  reverse_attempts: 1
+  frame_width: 511  # Lebar koordinat frame yang dipakai untuk menghitung target.
+  frame_height: 511  # Tinggi koordinat frame yang dipakai untuk menghitung target.
+  center_x: 255.5  # Titik tengah horizontal frame untuk error steering.
+  zone_left_x: 230  # Batas kiri zona target visual.
+  zone_center_x: 255.5  # Batas tengah zona target visual.
+  zone_right_x: 280  # Batas kanan zona target visual.
+  kp: 0.65  # Gain proporsional steering terhadap error target visual.
+  kd: 0.0  # Gain derivatif steering; naikkan hanya setelah menguji noise deteksi.
+  steering_pwm_per_error: 250  # Skala perubahan PWM per error; kalibrasikan di bench.
+  steering_pwm_center: 1500  # PWM kemudi lurus/netral; nilai aktual bergantung servo/autopilot.
+  steering_pwm_min: 1300  # Batas PWM kemudi minimum yang diizinkan kontrol.
+  steering_pwm_max: 1700  # Batas PWM kemudi maksimum yang diizinkan kontrol.
+  steering_inverted: false  # true membalik arah koreksi steering jika arah gerak terbalik.
+  throttle_pwm_stop: 1500  # PWM netral/berhenti ESC; wajib dikalibrasi untuk ESC yang dipakai.
+  throttle_pwm_min: 1500  # Batas bawah throttle maju yang diizinkan kontrol.
+  throttle_pwm_max: 1650  # Batas atas throttle yang diizinkan kontrol.
+  max_pwm_change_per_s: 180  # Batas laju perubahan steering/throttle PWM per detik.
+  adaptive_near_distance_m: 0.8  # Jarak di bawah nilai ini dianggap objek dekat untuk adaptasi.
+  adaptive_far_distance_m: 4.0  # Jarak di atas nilai ini dianggap objek jauh untuk adaptasi.
+  near_object_steering_gain: 1.5  # Pengali steering saat objek dekat.
+  far_object_steering_gain: 0.75  # Pengali steering saat objek jauh.
+  reverse_enabled: false  # Jangan aktifkan sebelum ESC dua arah dan arah dorong diuji.
+  reverse_pwm: 1450  # PWM pulsa reverse, hanya dipakai jika reverse_enabled true.
+  reverse_pulse_s: 1.0  # Durasi satu pulsa reverse dalam detik.
+  reverse_attempts: 1  # Jumlah pulsa reverse maksimum sebelum SAFE_STOP.
 mission:
-  gates_required: 3
-  # Trigger the near gate phase before close buoy boxes leave the frame.
-  gate_near_height_ratio: 0.10
-  # Require a fresh near-gate observation for consecutive frames before counting it.
-  gate_near_confirm_frames: 3
-  gate_missing_frames: 5
-  gate_lockout_s: 2.0
-  # Estimasi jarak monokular opsional (meter). Aktifkan setelah kalibrasi.
-  use_metric_distance: false
-  gate_near_distance_m: 4.0
-  black_near_distance_m: 4.0
-  finish_contact_distance_m: 0.6
-  buoy_real_height_m:
-    be: 0.45
-    bg: 0.45
-    br: 0.45
-    bk: 0.45
-    sy: 0.30
-  buoy_default_height_m: 0.45
-  black_buoy_target_x: 230
-  # The trained model's black buoy box reaches about 0.09 of frame height here.
-  black_near_height_ratio: 0.08
-  # Require consecutive fresh detections before starting the pass maneuver.
-  black_near_confirm_frames: 3
-  black_pass_s: 2.0
-  # Reject brief detector dropouts before treating bk as cleared.
-  black_exit_confirm_frames: 3
-  black_exit_x_ratio: 0.15
-  # Offset target kiri saat bk clear untuk mencari sy/be.
-  black_arc_steer_bias: -0.25
-  # Gain koreksi heading hanya sebagai fallback bila buoy hitam hilang.
-  black_heading_hold_gain: 0.35
-  blue_confirm_frames: 3
-  # Setelah busur melewati batas heading ini tanpa be, masuk SEARCH terbatas.
-  # Turn left this far, then hold heading while searching for be.
-  arc_search_heading_deg: 90.0
-  # Apply a strong heading correction; soften later using SITL turn-rate evidence.
-  arc_heading_hold_gain: 0.80
-  # Fallback agar busur tanpa heading feedback tidak berputar tanpa batas.
-  arc_no_heading_timeout_s: 12.0
-  search_timeout_s: 8.0
-  finish_area_ratio: 0.48
-  finish_bottom_margin_ratio: 0.08
-  finish_lost_frames: 3
-  square_margin_px: 12
-  square_min_area_ratio: 0.006
-  # YOLO's sy box includes the visible waterline and can be wider than square.
-  square_max_aspect_error: 0.90
-  square_min_sharpness: 35.0
-  photo_burst_frames: 3
-  photo_overlay: true
-  photo_directory: output/photos
-  obstacle_area_ratio: 0.30
-  obstacle_center_fraction: 0.18
-  obstacle_min_confidence: 0.55
-  obstacle_avoid_s: 2.0
-  obstacle_avoid_fraction: 0.50
+  gates_required: 3  # Jumlah gate yang harus dilewati sebelum tahap misi berikutnya.
+  gate_near_height_ratio: 0.10  # Rasio tinggi box untuk menandai gate sudah dekat.
+  gate_near_confirm_frames: 3  # Jumlah deteksi segar berturut-turut untuk konfirmasi gate dekat.
+  gate_missing_frames: 5  # Jumlah frame tanpa gate sebelum FSM menganggapnya hilang.
+  gate_lockout_s: 2.0  # Waktu minimum antar penghitungan gate agar tidak terhitung ganda.
+  use_metric_distance: false  # Aktifkan estimasi jarak dalam meter hanya setelah kalibrasi.
+  gate_near_distance_m: 4.0  # Ambang jarak gate dekat; digunakan bila estimasi metrik aktif.
+  black_near_distance_m: 4.0  # Ambang jarak buoy hitam dekat; digunakan bila estimasi aktif.
+  finish_contact_distance_m: 0.6  # Ambang jarak pendekatan akhir; dipakai jika estimasi metrik aktif.
+  buoy_real_height_m:  # Tinggi fisik objek tiap label, dalam meter, untuk estimasi jarak.
+    be: 0.45  # Tinggi buoy label be dalam meter.
+    bg: 0.45  # Tinggi buoy label bg dalam meter.
+    br: 0.45  # Tinggi buoy label br dalam meter.
+    bk: 0.45  # Tinggi buoy label bk dalam meter.
+    sy: 0.30  # Tinggi objek label sy dalam meter.
+  buoy_default_height_m: 0.45  # Tinggi fallback untuk label tanpa nilai khusus.
+  black_buoy_target_x: 230  # Posisi horizontal target bk pada frame.
+  black_near_height_ratio: 0.08  # Rasio tinggi box bk yang menandai objek sudah dekat.
+  black_near_confirm_frames: 3  # Deteksi segar berturut-turut sebelum manuver melewati bk.
+  black_pass_s: 2.0  # Durasi manuver melewati buoy hitam dalam detik.
+  black_exit_confirm_frames: 3  # Deteksi bk di sisi kiri berturut-turut sebelum dianggap terlewati.
+  black_exit_x_ratio: 0.15  # Posisi tengah box bk harus berada di 15% paling kiri frame.
+  black_arc_steer_bias: -0.25  # Bias steering kiri setelah bk clear untuk mencari target berikutnya.
+  black_heading_hold_gain: 0.35  # Gain koreksi heading saat bk hilang, sebagai fallback.
+  blue_confirm_frames: 3  # Deteksi buoy biru berturut-turut sebelum target finish dikonfirmasi.
+  arc_search_heading_deg: 90.0  # Batas perubahan heading saat mencari be sebelum SEARCH terbatas.
+  arc_heading_hold_gain: 0.80  # Gain koreksi heading saat mengikuti busur menuju be.
+  arc_no_heading_timeout_s: 12.0  # Batas waktu busur bila telemetry heading tidak tersedia.
+  search_timeout_s: 8.0  # Batas durasi pencarian target sebelum misi menghentikan pencarian.
+  finish_area_ratio: 0.48  # Rasio luas box finish untuk menandai target sudah dekat.
+  finish_bottom_margin_ratio: 0.08  # Margin bawah frame untuk keputusan pendekatan finish.
+  finish_lost_frames: 3  # Frame buoy finish hilang setelah dekat sebelum FSM menyelesaikan misi.
+  square_margin_px: 12  # Margin crop di sekitar objek square untuk foto.
+  square_min_area_ratio: 0.006  # Luas minimum box square sebagai fraksi luas frame.
+  square_max_aspect_error: 0.90  # Toleransi bentuk box sy terhadap rasio persegi.
+  square_min_sharpness: 35.0  # Ketajaman minimum foto agar dianggap layak disimpan.
+  photo_burst_frames: 3  # Jumlah frame foto yang diambil dalam satu burst.
+  photo_overlay: true  # Simpan salinan foto dengan anotasi deteksi jika aktif.
+  photo_directory: output/photos  # Folder keluaran foto misi.
+  obstacle_area_ratio: 0.30  # Ukuran box obstacle relatif frame untuk memicu penghindaran.
+  obstacle_center_fraction: 0.18  # Kedekatan obstacle ke tengah, sebagai fraksi setengah lebar frame.
+  obstacle_min_confidence: 0.55  # Confidence minimum deteksi obstacle.
+  obstacle_avoid_s: 2.0  # Lama manuver penghindaran obstacle dalam detik.
+  obstacle_avoid_fraction: 0.50  # Besar bias belok saat manuver penghindaran.
 speed:
-  minimum_pwm: 1520
-  cruise_pwm: 1580
-  maximum_pwm: 1650
-  # Fixed forward PWM by mission phase; SAFE_STOP alone sends throttle neutral.
-  black_pass_pwm: 1550
-  arc_pwm: 1540
-  finish_approach_pwm: 1540
-  finish_push_pwm: 1530
+  minimum_pwm: 1520  # Batas bawah PWM maju pada profil speed; bukan nilai universal ESC.
+  cruise_pwm: 1580  # PWM jelajah untuk fase lintasan umum.
+  maximum_pwm: 1650  # Batas atas PWM yang dipakai profil kecepatan misi.
+  black_pass_pwm: 1550  # PWM maju saat melewati buoy hitam.
+  arc_pwm: 1540  # PWM maju saat mengikuti busur atau melakukan SEARCH.
+  finish_approach_pwm: 1540  # PWM maju saat mendekati buoy finish.
+  finish_push_pwm: 1530  # Nilai PWM fase dorongan akhir; saat ini hanya divalidasi, belum dikirim controller.
 # Ambang safety berada di config/failsafe.yaml (overlay otomatis).

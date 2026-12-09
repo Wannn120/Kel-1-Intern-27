@@ -1,3 +1,5 @@
+"""Replay video melalui deteksi, pelacakan, state machine misi, dan kontrol tanpa aktuator."""
+
 import argparse
 import csv
 import json
@@ -21,9 +23,14 @@ from usv.object_detection.zones import classify_x
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Proses video, buat log/summary/transisi, dan opsional tampilkan atau simpan hasil anotasi.
+
+    argv dapat diisi untuk pemanggilan terprogram; None berarti membaca argumen CLI proses saat ini.
+    """
     parser = argparse.ArgumentParser(description="Replay video through perception, mission FSM, and control without actuators")
     parser.add_argument("--video", required=True)
     parser.add_argument("--config")
+    # Opsi output mengatur pratinjau/penyimpanan; backend opsional menimpa konfigurasi.
     parser.add_argument("--backend", choices=("openvino", "hsv", "openvino_hsv"))
     parser.add_argument("--output", type=Path, default=Path("output/replay"))
     parser.add_argument("--display", action="store_true",
@@ -32,8 +39,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Write the annotated replay to <output>/annotated.mp4 (can run together with --display)")
     parser.add_argument("--video-output", type=Path,
                         help="Explicit annotated video path (implies --save-video)")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(argv)  # Set video-output otomatis mengaktifkan penyimpanan anotasi.
     progress = ProgressReporter()
+    # Jalur video eksplisit selalu meminta penyimpanan meskipun --save-video tidak diberikan.
     if args.video_output is not None:
         args.save_video = True
 
@@ -41,10 +49,11 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config(args.config)
     if args.backend:
         config["perception"]["backend"] = args.backend
-    capture = cv2.VideoCapture(args.video)
+    capture = cv2.VideoCapture(args.video)  # Bersifat read-only; aktuator tidak dipanggil.
     if not capture.isOpened():
         raise RuntimeError(f"Unable to open replay video: {args.video}")
     fps = capture.get(cv2.CAP_PROP_FPS)
+    # Metadata FPS yang hilang/tidak valid diganti dengan FPS kamera pada konfigurasi.
     if not fps or fps <= 0:
         fps = config["camera"]["fps"]
     total_frames_estimate = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -55,11 +64,12 @@ def main(argv: list[str] | None = None) -> int:
 
     args.output.mkdir(parents=True, exist_ok=True)
     csv_path = args.output / "replay.csv"
-    mission, controller = MissionController(config), AdaptiveController(config)
+    mission, controller = MissionController(config), AdaptiveController(config)  # FSM dan hukum kendali.
     tracker = ObjectTracker(config["mission"]["gate_missing_frames"])
     mission.start(0.0)
+    # Tandai preflight untuk FSM replay offline; jalur ini tidak membuka atau mengirim ke aktuator.
     mission.mark_preflight(True, "offline video replay")
-    states, detections_by_class = Counter(), Counter()
+    states, detections_by_class = Counter(), Counter()  # Akumulasi statistik ringkasan.
     total_frames = 0
     inference_seconds = 0.0
     wall_started = time.monotonic()
@@ -82,12 +92,16 @@ def main(argv: list[str] | None = None) -> int:
                 ok, frame = capture.read()
                 if not ok or frame is None:
                     break
+                # Pertahankan koreksi frame agar koordinat target konsisten dengan resolusi kamera.
                 content_rect = frame_content_rect(
                     frame.shape, config["camera"]["width"], config["camera"]["height"])
                 frame = resize_frame(frame, config["camera"]["width"], config["camera"]["height"])
+                # Waktu simulasi berasal dari indeks frame dan FPS sumber, bukan waktu pemrosesan.
                 video_time = total_frames / fps
                 started = time.monotonic()
+                # Pipeline per-frame: deteksi baru -> tracking -> keputusan misi -> komando kontrol.
                 fresh = detector.detect(frame)
+                # Ukur hanya waktu detector agar metrik inferensi tidak mencakup tracking/kontrol.
                 inference_ms = (time.monotonic() - started) * 1000
                 inference_seconds += inference_ms / 1000
                 for item in fresh:
@@ -112,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"{config['mission']['gates_required']}, deteksi={len(fresh)}",
                 )
                 if args.display or args.save_video:
+                    # Skala koordinat zona dari lebar konfigurasi ke lebar frame aktual.
                     zone_scale = frame.shape[1] / config["control"]["frame_width"]
                     zone = None
                     if decision.target_x is not None:
@@ -168,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         "frames": total_frames,
         "video_duration_s": round(total_frames / fps, 3),
         "wall_elapsed_s": round(wall_elapsed, 3),
+        # FPS pemrosesan memakai waktu dinding; durasi video tetap dihitung dari FPS sumber.
         "processing_fps": round(total_frames / wall_elapsed, 2) if wall_elapsed else 0,
         "mean_inference_ms": round(inference_seconds * 1000 / total_frames, 2) if total_frames else 0,
         "gates_passed": mission.gates_passed,
