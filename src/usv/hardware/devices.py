@@ -187,6 +187,7 @@ class VideoFileFrames:
 
     def __init__(self, capture, fallback_fps: float):
         self.capture = capture
+        # Use the file's frame rate when available, otherwise the configured camera rate.
         self.fps = capture.get(cv2.CAP_PROP_FPS) or fallback_fps
         if self.fps <= 0:
             self.fps = fallback_fps
@@ -195,11 +196,13 @@ class VideoFileFrames:
         self.closed = False
 
     def read(self, timeout_s: float) -> tuple[bool, object | None, float]:
+        """Return the next frame due on the media clock, skipping stale frames."""
         if self.closed:
             return False, None, time.monotonic()
         delay = self.next_frame_at - time.monotonic()
         if delay > 0:
             time.sleep(delay)
+        # Advance the source when inference overruns so commands do not lag media time.
         late_frames = int((time.monotonic() - self.next_frame_at) / self.frame_period)
         for _ in range(late_frames):
             if not self.capture.grab():
@@ -217,6 +220,7 @@ class VideoFileFrames:
 
 class MavlinkLink:
     def __init__(self, settings: dict):
+        """Initialize MAVLink discovery from validated, centralized settings."""
         self._settings = settings
         self._candidates = discover_mavlink_candidates(
             settings["baud_rates"], settings["udp_endpoints"], settings["connection"],
@@ -268,6 +272,7 @@ class MavlinkLink:
             )
 
     def _open_connection(self) -> bool:
+        """Try candidates within one shared auto-discovery time budget."""
         deadline = (
             time.monotonic() + self._discovery_timeout
             if self._auto_discovery else None
@@ -279,6 +284,7 @@ class MavlinkLink:
             link = None
             try:
                 print(f"[mavlink] Mencoba {candidate.connection} {candidate.baud or ''} {candidate.description}")
+                # Let this loop own retries so serial, TCP, and UDP share one deadline.
                 options = {"retries": 0} if self._auto_discovery else {}
                 link = mavutil.mavlink_connection(
                     candidate.connection, baud=candidate.baud or 115200, **options

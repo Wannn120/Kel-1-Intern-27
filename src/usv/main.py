@@ -45,6 +45,7 @@ def _warmup_detector(detector, frame) -> float:
 
 def _update_control_overrun_streak(elapsed_s: float, period_s: float,
                                    current_streak: int) -> int:
+    """Track consecutive cycles over 150% of the configured control period."""
     return current_streak + 1 if elapsed_s > period_s * 1.5 else 0
 
 
@@ -288,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
     video_writer = None
     stop_recorded = False
     operator_took_over = False
+    # Keep decision sampling independent of CPU speed; actuator mode stops if
+    # this configured cadence cannot be sustained for consecutive cycles.
     control_period_s = 1.0 / config["perception"]["control_rate_hz"]
     next_control_at = time.monotonic()
     consecutive_control_overruns = 0
@@ -322,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
             cycle_started_at = time.monotonic()
             next_control_at += control_period_s
             if next_control_at <= cycle_started_at:
+                # Skip missed deadlines instead of running catch-up cycles.
                 next_control_at = cycle_started_at + control_period_s
             if pending_frame is not None:
                 ok, frame, frame_time = pending_frame

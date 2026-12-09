@@ -56,8 +56,13 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         raise ValueError(f"Missing configuration sections: {', '.join(missing)}")
     if config["perception"]["backend"] not in ("openvino", "hsv", "openvino_hsv"):
         raise ValueError("perception.backend must be 'openvino', 'hsv', or 'openvino_hsv'")
+    # This one setting controls the sampling cadence used on every machine.
     control_rate_hz = config["perception"].get("control_rate_hz", 10)
-    if not isinstance(control_rate_hz, (int, float)) or isinstance(control_rate_hz, bool) or control_rate_hz <= 0:
+    if (
+        not isinstance(control_rate_hz, (int, float))
+        or isinstance(control_rate_hz, bool)
+        or control_rate_hz <= 0
+    ):
         raise ValueError("perception.control_rate_hz must be positive")
     refinement_iou = config["perception"].get("hsv_refinement_iou", 0.2)
     if not isinstance(refinement_iou, (int, float)) or not 0 <= refinement_iou <= 1:
@@ -147,6 +152,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         raise ValueError("mavlink.telemetry_history_size must be at least 2")
     if config["mavlink"].get("telemetry_sync_tolerance_s", 0.25) < 0:
         raise ValueError("mavlink.telemetry_sync_tolerance_s must be non-negative")
+    # Probe timeout caps one candidate; discovery timeout caps the whole auto scan.
     for key, default in (("probe_timeout_s", 0.8), ("discovery_timeout_s", 5.0)):
         if config["mavlink"].get(key, default) <= 0:
             raise ValueError(f"mavlink.{key} must be positive")

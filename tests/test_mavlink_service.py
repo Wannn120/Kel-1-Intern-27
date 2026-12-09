@@ -137,6 +137,7 @@ def test_heartbeat_probe_ignores_mission_planner_gcs_heartbeat():
 
 
 def test_auto_discovery_respects_one_total_deadline(monkeypatch):
+    """All candidates share the configured deadline instead of each getting five seconds."""
     class FakeClock:
         now = 0.0
 
@@ -185,6 +186,7 @@ def test_auto_discovery_respects_one_total_deadline(monkeypatch):
 
 
 def test_auto_discovery_falls_through_to_next_candidate(monkeypatch):
+    """A failed serial probe is closed before the next SITL endpoint is attempted."""
     class FakeConnection:
         def __init__(self):
             self.closed = False

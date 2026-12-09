@@ -66,6 +66,7 @@ def test_video_replay_advances_to_next_frame_without_pause():
 
 
 def test_video_replay_drops_late_frames_to_keep_media_clock(monkeypatch):
+    """Slow processing should skip overdue frames instead of stretching playback."""
     class FakeClock:
         now = 0.0
 

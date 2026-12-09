@@ -202,3 +202,13 @@ atas; periksa `git status` untuk keadaan worktree terbaru.
   minimum melanjutkan jalur yang tidak dapat dibandingkan.
 - Panduan menjalankan benchmark dry-run video dan kamera pada Intel NUC sebelum
   aktuator diaktifkan; hasil lintasan fisik identik tetap tidak dijamin.
+
+### Menjelaskan parameter dan bagian kontrol penting
+
+- Parameter operasi baru tetap dideklarasikan di `config/default.yaml`, bukan
+  tersebar sebagai tuning magic number di kode. Variabel lokal diinisialisasi
+  saat nilainya tersedia agar tidak memakai deklarasi kosong yang menyamarkan
+  urutan/kelengkapan inisialisasi Python.
+- Ditambahkan docstring dan komentar ringkas pada scheduler kontrol,
+  penghitung overrun, replay media-clock, discovery MAVLink, validasi parameter,
+  dan tes yang menjelaskan kontrak keselamatan/perilakunya.

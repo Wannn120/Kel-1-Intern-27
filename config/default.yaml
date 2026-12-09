@@ -26,8 +26,8 @@ model:
   input_size: 512
 perception:
   backend: openvino
-  # Samakan laju keputusan kontrol antarmesin; gunakan replay offline untuk
-  # memproses seluruh frame tanpa batas waktu nyata.
+  # Keputusan berjalan pada cadence ini di semua perangkat; live actuator mode
+  # SAFE_STOP bila loop tertinggal terlalu lama. Offline replay memproses semua frame.
   control_rate_hz: 10
   # Fusion OpenVINO/HSV: refine only same-class detections above this IoU.
   hsv_refinement_iou: 0.20
@@ -66,6 +66,7 @@ mavlink:
   udp_endpoints: [udp:127.0.0.1:14550, udp:127.0.0.1:14551, udp:127.0.0.1:14552]
   heartbeat_timeout_s: 2.0
   probe_timeout_s: 0.8
+  # One total budget for the full serial -> TCP -> UDP auto-discovery sequence.
   discovery_timeout_s: 5.0
   command_rate_hz: 10
   # Buffer telemetry untuk menyelaraskan frame kamera dengan snapshot telemetry.

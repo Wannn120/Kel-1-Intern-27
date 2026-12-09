@@ -37,6 +37,7 @@ def test_detector_warmup_runs_once_and_returns_elapsed_time():
 
 
 def test_control_loop_overrun_requires_three_consecutive_missed_budgets():
+    """A timely cycle resets the consecutive-overrun safety counter."""
     period = 0.1
     streak = _update_control_overrun_streak(0.16, period, 0)
     assert streak == 1

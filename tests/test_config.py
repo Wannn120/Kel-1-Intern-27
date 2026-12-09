@@ -11,12 +11,14 @@ def test_sitl_profile_selects_reference_tcp_port_without_persisting_default():
 
 
 def test_default_config_probes_local_sitl_tcp_endpoints():
+    """Defaults include local SITL and a finite total discovery budget."""
     endpoints = load_config()["mavlink"]["tcp_endpoints"]
     assert "tcp:127.0.0.1:5762" in endpoints
     assert load_config()["mavlink"]["discovery_timeout_s"] == 5.0
 
 
 def test_mavlink_probe_and_discovery_timeouts_must_be_positive(tmp_path):
+    """Timeout settings must not disable deadline enforcement."""
     import pytest
     import yaml
 
@@ -56,6 +58,7 @@ def test_default_config_includes_distance_sync_and_reverse_options():
 
 
 def test_control_rate_hz_must_be_positive(tmp_path):
+    """Reject configurations that would make the control-period division unsafe."""
     import pytest
     import yaml
 
