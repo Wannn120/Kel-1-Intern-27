@@ -141,6 +141,9 @@ atas; periksa `git status` untuk keadaan worktree terbaru.
 
 - Perubahan refactor paket `src/usv`, tes, konfigurasi, dan dokumentasi
   dipublikasikan sebagai satu keadaan terintegrasi pada branch `main`.
+- Commit integrasi tersebut adalah `ab2b665`
+  (`refactor: integrate USV package and tool launchers`), berhasil di-push
+  fast-forward ke `origin/main`.
 - Hanya `main` yang diperbarui untuk integrasi ini. Branch remote
   `feature/*`, `feature/plan-alignment`, `feature/recovery`, dan
   `missionPlanner` tidak ditimpa atau disamakan massal dengan `main`;
