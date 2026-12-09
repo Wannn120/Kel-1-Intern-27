@@ -18,13 +18,19 @@ environment yang sudah aktif atau jalankan executable environment secara
 langsung. Launcher Windows adalah `usv.cmd`, sehingga tidak perlu menjalankan
 file `.ps1`.
 
-Linux:
+Linux — setup otomatis, membuat `.venv` dan memasang requirements. Launcher
+memakai environment proyek itu pada setiap perintah dan melengkapi dependency
+yang hilang bila diperlukan:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+bash scripts/usv.sh setup
 ```
+
+Jika tersedia `uv`, launcher menggunakannya; jika tidak, launcher memakai
+`python3 -m venv` dan `pip`. PyTorch dipasang versi CPU-only karena inferensi
+model diarahkan ke CPU/OpenVINO, sehingga tidak mengunduh paket CUDA NVIDIA
+yang besar. Setup pertama tetap perlu koneksi internet dan bisa memakan waktu;
+jalankan sebelum hari pengujian. `bash scripts/usv.sh help` tidak memasang paket.
 
 Model OpenVINO harus sudah diekstrak sebagai pasangan `.xml` dan `.bin` di
 `best_int8_openvino_model/`; file ZIP tidak dibaca langsung.
@@ -91,11 +97,15 @@ Argumen setelah alias diteruskan ke tool tersebut. Contoh:
 
 ## 3. Linux
 
-Gunakan `bash scripts/usv.sh` dengan alias dan argumen yang sama. Jalankan
-dari root proyek:
+Gunakan `bash scripts/usv.sh` dengan alias dan argumen yang sama. Launcher
+memilih `.venv` proyek secara otomatis, jadi aktivasi manual tidak wajib.
+Jalankan dari root proyek:
 
 ```bash
 bash scripts/usv.sh help
+
+# Siapkan environment dan dependency sebelum pengujian
+bash scripts/usv.sh setup
 
 # Tes seluruh suite
 bash scripts/usv.sh test -q

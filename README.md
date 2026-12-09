@@ -18,7 +18,7 @@ python -m pip install -r requirements.txt
 $env:PYTHONPATH = "src"
 ```
 
-Linux: buat/aktifkan venv dengan `python3 -m venv .venv` dan `source .venv/bin/activate`, install requirements, lalu `export PYTHONPATH=src`. Model harus berupa pasangan `.xml` dan `.bin` dalam folder `best_int8_openvino_model`; jangan load arsip ZIP langsung.
+Linux: jalankan `bash scripts/usv.sh setup` untuk membuat `.venv` dan memasang requirements; launcher memilih venv otomatis dan melengkapi paket yang hilang. PyTorch CPU-only digunakan agar tidak mengunduh CUDA yang tidak diperlukan oleh inferensi OpenVINO/CPU. Jalankan setup sebelum hari pengujian. Model harus berupa pasangan `.xml` dan `.bin` dalam folder `best_int8_openvino_model`; jangan load arsip ZIP langsung.
 
 ## Menjalankan
 
