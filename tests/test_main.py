@@ -9,6 +9,7 @@ from usv.main import (
     _camera_navigation_telemetry,
     _start_arm_state_error,
     _update_control_overrun_streak,
+    _wait_for_control_cycle,
     _video_writer_fps,
     _warmup_detector,
     main,
@@ -71,6 +72,54 @@ def test_control_loop_overrun_requires_three_consecutive_missed_budgets():
     streak = _update_control_overrun_streak(0.17, period, streak)
     assert streak == 2
     assert _update_control_overrun_streak(0.16, period, streak) == 3
+
+
+def test_frame_clocked_replay_does_not_add_a_second_control_wait(monkeypatch):
+    class Clock:
+        now = 12.5
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, _duration):
+            raise AssertionError("frame-clocked replay must not sleep here")
+
+    clock = Clock()
+    monkeypatch.setattr("usv.main.time", clock)
+
+    next_control_at = _wait_for_control_cycle(
+        next_control_at=100.0,
+        control_period_s=1 / 30,
+        frame_clocked=True,
+    )
+
+    assert next_control_at == 100.0
+    assert clock.now == 12.5
+
+
+def test_live_control_cycle_keeps_deadline_wait(monkeypatch):
+    class Clock:
+        now = 10.0
+        slept = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, duration):
+            self.slept += duration
+            self.now += duration
+
+    clock = Clock()
+    monkeypatch.setattr("usv.main.time", clock)
+
+    next_control_at = _wait_for_control_cycle(
+        next_control_at=10.05,
+        control_period_s=0.1,
+        frame_clocked=False,
+    )
+
+    assert clock.slept == pytest.approx(0.05)
+    assert next_control_at == pytest.approx(10.15)
 
 
 def test_sitl_replay_requires_manual_mode():

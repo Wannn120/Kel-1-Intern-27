@@ -62,6 +62,23 @@ def _update_control_overrun_streak(elapsed_s: float, period_s: float,
     return current_streak + 1 if elapsed_s > period_s * 1.5 else 0
 
 
+def _wait_for_control_cycle(next_control_at: float, control_period_s: float,
+                            frame_clocked: bool) -> float:
+    """Wait for control deadlines unless the video stream already paces replay."""
+    if frame_clocked:
+        return next_control_at
+
+    wait_s = next_control_at - time.monotonic()
+    if wait_s > 0:
+        time.sleep(wait_s)
+    cycle_started_at = time.monotonic()
+    next_control_at += control_period_s
+    if next_control_at <= cycle_started_at:
+        # Skip missed deadlines instead of running catch-up cycles.
+        next_control_at = cycle_started_at + control_period_s
+    return next_control_at
+
+
 def _sitl_replay_mode_error(custom_mode: int | None) -> str | None:
     """Require the documented ArduRover MANUAL mode for comparable replay."""
     if custom_mode != 0:
@@ -497,16 +514,13 @@ def main(argv: list[str] | None = None) -> int:
         stop_recorded = True
 
     try:
-        # Jadwalkan satu keputusan per control period; jangan mengejar deadline yang terlewat.
+        # VideoFileFrames already paces SITL replay; do not add a second frame-rate wait.
         while not interrupted:
-            wait_s = next_control_at - time.monotonic()
-            if wait_s > 0:
-                time.sleep(wait_s)
-            cycle_started_at = time.monotonic()
-            next_control_at += control_period_s
-            if next_control_at <= cycle_started_at:
-                # Skip missed deadlines instead of running catch-up cycles.
-                next_control_at = cycle_started_at + control_period_s
+            next_control_at = _wait_for_control_cycle(
+                next_control_at,
+                control_period_s,
+                frame_clocked=args.sitl_replay_actuators,
+            )
             if pending_frame is not None:
                 ok, frame, frame_time = pending_frame
                 pending_frame = None

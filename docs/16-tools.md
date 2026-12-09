@@ -115,6 +115,8 @@ aktuator. Replay SITL beraktuator memproses setiap frame sumber, menyamakan laju
 loop kontrol dengan FPS video, dan mengirim pembaruan RC setidaknya pada FPS
 tersebut (atau `command_rate_hz` bila nilainya lebih tinggi). Ini mencegah
 sampling 15 Hz melewatkan kira-kira setiap frame kedua pada video 29.97 FPS.
+Clock video menjadi satu-satunya scheduler laju frame pada replay SITL; loop
+kontrol tidak menambahkan jeda kedua untuk periode yang sama.
 Pada SITL, FSM dan recovery memakai waktu media video, `dt` kontrol tetap, dan
 tidak memakai heading live sebagai masukan kendali; overrun, heartbeat, baterai,
 serta umur frame tetap dipantau dengan waktu nyata untuk keselamatan. Replay
