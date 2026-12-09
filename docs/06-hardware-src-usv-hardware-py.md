@@ -1,4 +1,4 @@
-# 6. Hardware — `src/usv/hardware.py`
+# 6. Hardware — `src/usv/hardware/devices.py`
 
 > Bagian 6 dari 23 · [Daftar isi](README.md)
 
@@ -50,17 +50,16 @@ Wrapper MAVLink untuk satu autopilot.
 **Pembacaan telemetry (`_read_messages`)**
 - `HEARTBEAT` (bukan GCS) → update heartbeat/autopilot/mode.
 - `AUTOPILOT_VERSION` → `firmware_version`.
-- `GPS_RAW_INT` → `gps_fix_type`, `hdop` (dari `eph`), posisi awal saat fix ≥ 3.
-- `GLOBAL_POSITION_INT` → lat/lon, heading (`hdg`), speed dari `vx/vy`.
 - `VFR_HUD` → heading + groundspeed.
+- `GLOBAL_POSITION_INT` → heading dari `hdg` bila pesan tersebut tersedia.
 - `SYS_STATUS` → `battery_remaining_pct`.
 - `RC_CHANNELS` → `manual_override_active` (bila `operator_override_channel`
   diset) dan snapshot channel input.
 - `SERVO_OUTPUT_RAW` → snapshot output servo.
 
 **Snapshot & sinkronisasi**
-- `_telemetry_snapshot()` membangun `VehicleTelemetry` (usia GPS/baterai,
-  heartbeat OK) dan **menambahkan** ke `history`.
+- `_telemetry_snapshot()` membangun `VehicleTelemetry` (usia baterai,
+  heartbeat OK, heading/speed jika tersedia) dan **menambahkan** ke `history`.
 - `poll_telemetry()` membaca pesan (bila tanpa service) lalu snapshot.
 - `telemetry_at(timestamp)` → snapshot terdekat untuk frame tertentu.
 
@@ -84,4 +83,4 @@ Wrapper MAVLink untuk satu autopilot.
 ---
 
 
-← [Discovery port — `src/usv/ports.py`](05-discovery-port-src-usv-ports-py.md) · [Persepsi OpenVINO — `src/usv/perception.py`](07-persepsi-openvino-src-usv-perception-py.md) →
+← [Discovery port — `src/usv/hardware/ports.py`](05-discovery-port-src-usv-ports-py.md) · [Persepsi OpenVINO — `src/usv/object_detection/perception.py`](07-persepsi-openvino-src-usv-perception-py.md) →

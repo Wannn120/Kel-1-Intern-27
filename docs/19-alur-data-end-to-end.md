@@ -21,7 +21,7 @@ Kamera ─frame─► Detector (OpenVINO/HSV) ─Detection[]─► ObjectTracker
                                               │
                             MAVLink send_rc / dry-run output
 
-Pixhawk ─telemetry─► MavlinkLink ─► heading, GPS, speed, battery, heartbeat
+Pixhawk ─telemetry─► MavlinkLink ─► heading, speed, battery, heartbeat
 ```
 
 Per frame, main mengambil frame terbaru, melakukan deteksi dan tracking, lalu
@@ -42,14 +42,12 @@ dengan pusat frame lalu memakai PD untuk menghasilkan koreksi steering;
 heading telemetry dipakai sebagai feedback heading hold pada state yang sesuai.
 Garis target di HUD bukan arah kompas.
 
-Throttle adalah kontrol adaptif berbasis aturan: mulai dari `cruise_pwm`, lalu
-dikurangi berdasarkan error belokan, ukuran objek dekat, confidence, dan batas
-state (`black_pass_pwm`, `arc_pwm`, atau `finish_approach_pwm`). `speed_hint`
-menskalakan hasilnya, kemudian batas PWM dan slew-rate diterapkan. Walaupun
-telemetry menyediakan speed untuk dead reckoning/pemeriksaan stall, kode saat
-ini belum memiliki regulator tertutup yang mempertahankan setpoint kecepatan
-kapal dalam m/s. `metric_slowdown_start_m` juga default `0`, jadi pengaruh jarak
-metrik pada throttle nonaktif sampai dikonfigurasi.
+Throttle memilih PWM dasar per tahap: `cruise_pwm`, `black_pass_pwm`, `arc_pwm`,
+atau `finish_approach_pwm`. Bila estimasi jarak bounding box tersedia, throttle
+turun dan gain steering naik saat objek mendekat; batas PWM dan netral tetap
+diberlakukan. Recovery juga dapat menurunkan PWM tetapi tidak pernah di bawah
+netral. SAFE_STOP memerintah netral. Telemetry speed tidak dipakai sebagai
+setpoint regulator tertutup dalam m/s.
 
 Setelah `ActuatorCommand` dihitung, jalur **tampilan** (bukan kontrol) memanggil
 `overlay.draw_overlay(frame, detections, decision, command, ...)` untuk

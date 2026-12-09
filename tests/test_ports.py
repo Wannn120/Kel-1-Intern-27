@@ -1,4 +1,4 @@
-from usv.ports import discover_mavlink_candidates
+from usv.hardware.ports import discover_mavlink_candidates
 
 
 def test_explicit_mavlink_connection_is_used_alone():

@@ -1,4 +1,4 @@
-# 8. Persepsi HSV klasik — `src/usv/color_perception.py`
+# 8. Persepsi HSV klasik — `src/usv/object_detection/color_perception.py`
 
 > Bagian 8 dari 23 · [Daftar isi](README.md)
 
@@ -19,7 +19,11 @@
     `maximum_aspect_error`, solidity ≥ `minimum_solidity`.
   - Confidence = `0.35 + 0.64·quality` (maks 0.99), offset `y` dikembalikan.
 
+  Dengan backend `openvino_hsv`, box HSV tidak menambah objek sendiri. Ia hanya
+  memperhalus proposal OpenVINO yang kelas dan box-nya cocok; deteksi OpenVINO
+  tetap dipakai bila HSV tidak memberi pasangan.
+
 ---
 
 
-← [Persepsi OpenVINO — `src/usv/perception.py`](07-persepsi-openvino-src-usv-perception-py.md) · [Zona horizontal — `src/usv/zones.py`](09-zona-horizontal-src-usv-zones-py.md) →
+← [Persepsi OpenVINO — `src/usv/object_detection/perception.py`](07-persepsi-openvino-src-usv-perception-py.md) · [Zona horizontal — `src/usv/object_detection/zones.py`](09-zona-horizontal-src-usv-zones-py.md) →

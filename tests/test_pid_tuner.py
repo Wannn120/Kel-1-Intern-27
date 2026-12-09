@@ -1,6 +1,6 @@
 import csv
 
-from tools.pid_tuner import analyze_log
+from usv.tools.pid_tuner import analyze_log
 
 
 def test_log_analysis_reports_completion_and_error(tmp_path):

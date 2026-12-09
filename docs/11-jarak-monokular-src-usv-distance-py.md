@@ -1,4 +1,4 @@
-# 11. Jarak monokular — `src/usv/distance.py`
+# 11. Jarak monokular — `src/usv/object_detection/distance.py`
 
 > Bagian 11 dari 23 · [Daftar isi](README.md)
 
@@ -20,11 +20,13 @@ terdeteksi. Bounding box tetap menjadi sinyal visual utama.
 
 `detection_distances(...)` menghitung nilai untuk label HUD/log. Keputusan FSM
 yang memakai ambang jarak hanya aktif bila `mission.use_metric_distance: true`.
-Penurunan throttle berdasarkan jarak juga memerlukan
-`control.metric_slowdown_start_m > 0`; nilai default-nya `0`, sehingga tidak
-aktif. Jangan mengaktifkan ambang metrik sebelum kalibrasi dan validasi lintasan.
+Pengendali memakai estimasi jarak bila tersedia untuk mengurangi throttle dan
+menambah gain steering pada objek dekat, terlepas dari flag ambang jarak FSM
+tersebut. Adaptasi ini dibatasi PWM minimum/maksimum dan bukan pengendali
+kecepatan tertutup. Jangan mengaktifkan ambang jarak FSM sebelum kalibrasi dan
+validasi.
 
 ---
 
 
-← [Geometri dan dead reckoning — `src/usv/geo.py`](10-geometri-dan-dead-reckoning-src-usv-geo-py.md) · [Tracker Kalman — `src/usv/tracking.py`](12-tracker-kalman-src-usv-tracking-py.md) →
+← [Zona horizontal — `src/usv/object_detection/zones.py`](09-zona-horizontal-src-usv-zones-py.md) · [Tracker Kalman — `src/usv/object_detection/tracking.py`](12-tracker-kalman-src-usv-tracking-py.md) →

@@ -1,4 +1,4 @@
-# 23. Overlay HUD dan video uji beranotasi — `src/usv/overlay.py`
+# 23. Overlay HUD dan video uji beranotasi — `src/usv/visualization/overlay.py`
 
 > Bagian 23 dari 23 · [Daftar isi](README.md)
 
@@ -8,7 +8,7 @@ data telemetry. Karena bebas dari akses kamera/MAVLink/konfigurasi, modul yang
 sama dipakai oleh:
 
 - `main.py` — kamera live, video, dan feed yang dilihat di Mission Planner;
-- `tools/replay_sim.py` — video uji offline yang disimpan beranotasi.
+- `usv.tools.replay_sim` — video uji offline yang disimpan beranotasi.
 
 Tampilan mengikuti referensi `Referensi/magang-image-processing` (garis tengah,
 garis bantu error, FPS di pojok kiri atas, teks aksi/kecepatan), lalu ditambah
@@ -60,6 +60,8 @@ Yang digambar:
    - `STATE <state> gates <n>`
    - `target <label> x=<px> err=<±px> zone <z>`
    - `steer <pwm> throttle <pwm>`
+   - `RC IN ch1=<pwm> ch3=<pwm>` saat telemetry RC tersedia
+   - `SERVO OUT` dengan nilai output aktual yang tersedia
    - `speed <m/s> hdg <deg>`
    - `batt <pct> inf <ms> loop <ms>`
    - `sync <±ms> objects <n>` (atau `objects <n>` tanpa telemetry)
@@ -76,7 +78,7 @@ abu terang, `sy` kuning.
 - HUD digambar pada blok yang sama dengan penyimpanan video, jadi aktif bila
   jendela ditampilkan (`--no-display` tidak dipakai) **atau** video disimpan.
 - `--save-video` memaksa `safety.save_video: true` untuk satu run dan menulis
-  `output/logs/run_*.mp4` berisi frame beranotasi, dikodekan H.264/AVC.
+  `output/logs/run_*.mp4` berisi frame beranotasi, dikodekan MPEG-4 Part 2.
 - FPS HUD memakai `FpsCounter`; FPS penulis video memakai FPS stream
   (`VideoFileFrames.fps`) atau `camera.fps` untuk kamera.
 - `distances` dihitung dengan `distance.detection_distances` hanya untuk
@@ -84,15 +86,13 @@ abu terang, `sy` kuning.
   `mission.use_metric_distance: true`.
 - Overlay tidak menambah kolom CSV dan tidak memengaruhi safety.
 
-## 23.4 Integrasi di `tools/replay_sim.py`
+## 23.4 Integrasi di `usv.tools.replay_sim`
 
 - `--display` menampilkan preview replay beranotasi secara langsung (tekan `q`
   untuk berhenti); opsi ini dapat dipakai bersamaan dengan `--save-video`.
-- `--save-video` menulis `<output>/annotated.mp4` dengan codec H.264/AVC
-  (`avc1`, pixel format YUV420p) agar kompatibel dengan pemutar umum. Jika
-  OpenCV tidak menyediakan encoder H.264, replay berhenti dengan pesan error
-  yang menyarankan OpenCV FFmpeg dengan encoder tersebut; codec tidak diam-diam
-  diganti.
+- `--save-video` menulis `<output>/annotated.mp4` dengan codec MPEG-4 Part 2
+  (`mp4v`). Satu baris/kolom tepi direplikasi bila dimensi frame ganjil karena
+  codec memerlukan ukuran genap.
 - `--video-output PATH` memilih path video beranotasi (menyiratkan
   `--save-video`).
 - `summary.json` menambah field `annotated_video` (atau `null`).
@@ -103,30 +103,37 @@ abu terang, `sy` kuning.
 
 ```powershell
 # Video uji -> video beranotasi (tanpa jendela, tanpa hardware)
-python tools\replay_sim.py --video video\lintasan.mp4 --backend hsv `
+.\usv.cmd replay --video video\lintasan.mp4 --backend hsv `
     --output output\replay --save-video
 
 # Preview HUD langsung sambil menyimpan MP4, CSV, dan ringkasan.
 # Tekan q untuk berhenti lebih awal; output/ tidak dilacak Git.
-python tools\replay_sim.py --video video\lintasan.mp4 --backend openvino `
+.\usv.cmd replay --video video\lintasan.mp4 --backend openvino_hsv `
     --output output\replay-openvino-live --display --save-video
 
 # Webcam sebagai pengganti video: uji deteksi/jarak/arah, tanpa aktuator
-python -m usv.main --camera 0 --backend hsv
+.\usv.cmd run --camera 0 --backend hsv
 
 # Simpan feed webcam beranotasi tanpa menampilkan jendela
-python -m usv.main --camera 0 --backend hsv --no-display --save-video
+.\usv.cmd run --camera 0 --backend hsv --no-display --save-video
 
 # Video lewat jalur main.py (HUD sama seperti kamera live)
-python -m usv.main --video video\lintasan.mp4 --backend hsv --save-video
+.\usv.cmd run --video video\lintasan.mp4 --backend hsv --save-video
 
-# Di kapal: kamera + Mission Planner. Aktuator hanya setelah mapping terverifikasi.
-python -m usv.main --enable-actuators
+# Di kapal: runner realMission memakai kamera + flight controller.
+# Mapping, preflight, prompt operator, dan ARM manual tetap diwajibkan.
+.\usv.cmd live --enable-actuators
+
+# Uji replay dan RC override SITL lokal saja; bukan untuk Pixhawk fisik.
+.\usv.cmd sitl --enable-actuators
 ```
 
-Contoh terakhir **tidak pernah ARM otomatis**. `--enable-actuators` tetap
-memerlukan `mavlink.mapping_confirmed: true`, preflight, operator start, dan
-ARM manual. Replay video tidak pernah mengirim output aktuator.
+Kedua runner **tidak pernah ARM otomatis**. `realMission` memerlukan
+`mavlink.mapping_confirmed: true`, preflight, operator start, dan ARM manual.
+Runner video SITL hanya menerima endpoint lokal `tcp:127.0.0.1:5762`, memverifikasi
+heartbeat ArduRover/Boat, dan perlu `--enable-actuators` serta konfirmasi
+operator. Rekaman video itu open-loop terhadap simulasi dan tidak menguji
+respons visual kapal secara closed-loop; jangan arahkan mode ini ke Pixhawk fisik.
 
 ## 23.6 Batasan
 

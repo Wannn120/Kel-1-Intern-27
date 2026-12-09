@@ -1,4 +1,4 @@
-# 5. Discovery port — `src/usv/ports.py`
+# 5. Discovery port — `src/usv/hardware/ports.py`
 
 > Bagian 5 dari 23 · [Daftar isi](README.md)
 
@@ -12,4 +12,4 @@
 ---
 
 
-← [Konfigurasi — `src/usv/config.py` dan `config/*.yaml`](04-konfigurasi-src-usv-config-py-dan-config-yaml.md) · [Hardware — `src/usv/hardware.py`](06-hardware-src-usv-hardware-py.md) →
+← [Konfigurasi — `src/usv/core/config.py` dan `config/*.yaml`](04-konfigurasi-src-usv-config-py-dan-config-yaml.md) · [Hardware — `src/usv/hardware/devices.py`](06-hardware-src-usv-hardware-py.md) →

@@ -1,4 +1,4 @@
-# 13. FSM misi — `src/usv/mission.py`
+# 13. FSM misi — `src/usv/control_boat/mission.py`
 
 > Bagian 13 dari 23 · [Daftar isi](README.md)
 
@@ -18,7 +18,6 @@ black, posisi, dan daftar transisi.
 - `_maybe_capture_square` hanya memicu bila `sy` segar (bukan tracked) dan foto
   belum diambil (`photo_taken` latch).
 - `_confirm_blue` menghitung konfirmasi `be` segar berturut-turut.
-- `_gate_moved_enough` verifikasi GPS perpindahan minimum antar-gate.
 - `_distance_to` / `_metric_near` estimasi jarak + ambang metrik opsional.
 
 **State dan transisi**
@@ -27,13 +26,13 @@ black, posisi, dan daftar transisi.
 | --- | --- | --- |
 | `PREFLIGHT` | Menunggu hasil pemeriksaan perangkat dari `main.py`; tidak mengeluarkan perintah maju | preflight lulus → `S1_GATES`; gagal → `ABORT` |
 | `ABORT` | State terminal untuk preflight gagal | — |
-| `S1_GATES` | Pilih pasangan bg-kiri/br-kanan; arahkan titik tengah pasangan ke tengah frame. Pertahankan target pasangan aktif saat deteksi sesaat hilang dan batasi lompatan target saat berpindah gate. Konfirmasi pasangan aktif mendekat dari deteksi fresh berturut-turut, lalu hitung ketika pasangan aktif hilang beberapa frame, meski gate berikutnya masih terlihat; terapkan lockout dan verifikasi GPS bila tersedia. | `gates_passed ≥ gates_required` → `S2_APPROACH_BK` |
+| `S1_GATES` | Pilih pasangan bg-kiri/br-kanan. Bila tengah frame sudah berada di celah aman, terus lurus; arahkan ke tengah celah hanya bila garis lurus terhalang. Satu buoy dekat yang memotong garis tengah dihindari ke sisi aman. Pertahankan pasangan aktif saat deteksi sesaat hilang, konfirmasi gate mendekat dari deteksi fresh, lalu hitung saat pasangan aktif hilang beberapa frame. Kapal tidak memakai verifikasi GPS. | `gates_passed ≥ gates_required` → `S2_APPROACH_BK` |
 | `S2_APPROACH_BK` | Perlakukan `black_buoy_target_x` (230 px) sebagai posisi `bk` yang diinginkan di gambar, bukan titik kemudi. Arahkan titik jalur aman di kanan `bk` agar buoy bergeser ke sisi kiri gambar; simpan heading setelah box memenuhi ambang dekat pada beberapa frame segar (atau jarak metrik). | bk dekat → `S2_PASS_BK` |
-| `S2_PASS_BK` | Maju dengan heading hold saat bk masih terlihat. Setelah bk hilang beberapa frame, ikuti waypoint visual ke kiri sambil menunggu waktu/jarak minimum; ambil burst foto sy dan simpan frame paling tajam bila box penuh, cukup besar, dan tajam. | bk terkonfirmasi keluar kiri/hilang + waktu/jarak minimum → `S2_ARC_TO_BE` |
-| `S2_ARC_TO_BE` | Ikuti waypoint kiri dengan garis target kuning sampai be terlihat; konfirmasi be dan ambil foto sy bila valid. | be terkonfirmasi → `S3_APPROACH_BE`; heading melewati `arc_search_heading_deg` → `SEARCH` |
-| `SEARCH` | Terus ikuti waypoint kiri sampai be terlihat; setelah terlihat, arahkan target ke be. Pencarian dibatasi `search_timeout_s`. | be terkonfirmasi → `S3_APPROACH_BE`; `search_timeout_s` → SAFE_STOP |
-| `S3_APPROACH_BE` | Pusatkan be, turunkan throttle; foto sy paralel | luas box / tepi bawah / jarak metrik → `S3_CONTACT_STOP`; hilang setelah besar → `S3_CONTACT_STOP` |
-| `S3_CONTACT_STOP` | Dorong `finish_push_s` | selesai → `DONE` |
+| `S2_PASS_BK` | Pertahankan target visual sehingga `bk` berada di kiri jalur dan kapal melewatinya dari sisi kanan; saat deteksi hilang sementara, gunakan target terakhir/heading hold. Pass hanya dihitung dari beberapa deteksi fresh berturut-turut di kiri garis keluar. Foto sy dimulai setelah pass terkonfirmasi. | bk terkonfirmasi keluar kiri + waktu minimum → `S2_ARC_TO_BE` |
+| `S2_ARC_TO_BE` | Video terus diproses. Tanpa `be`, belok kiri dibatasi oleh sudut heading; tanpa heading, pakai waypoint visual kiri dalam waktu terbatas. Begitu `be` terlihat, target kemudi langsung diarahkan ke `be`; foto sy diproses paralel. | be terkonfirmasi → `S3_APPROACH_BE`; batas heading atau batas waktu tanpa heading → `SEARCH` |
+| `SEARCH` | Tahan haluan terakhir sambil video terus diproses; tanpa telemetry heading, terus lurus, bukan berputar berulang. Bila `be` terdeteksi, arahkan target langsung kepadanya. Pencarian dibatasi `search_timeout_s`. | be terkonfirmasi → `S3_APPROACH_BE`; `search_timeout_s` → SAFE_STOP |
+| `S3_APPROACH_BE` | Pusatkan be dan terus maju. Luas box, tepi bawah frame, atau ambang jarak hanya menandai pendekatan dekat; setelah itu target terakhir dipertahankan selama dropout singkat. | be hilang dari deteksi fresh selama `finish_lost_frames` setelah pendekatan dekat → `DONE` dan throttle netral; hilang sebelum dekat tidak menyelesaikan misi |
+| `S3_CONTACT_STOP` | State kompatibilitas; throttle selalu netral | → `DONE` pada frame berikutnya |
 | `DONE` / `SAFE_STOP` | Berhenti (terminal) | — |
 
 `start()` mereset state run ke `PREFLIGHT`; `mark_preflight()` menetapkan hasil
@@ -43,4 +42,4 @@ timeout misi (`safety.max_mission_s`) → `safe_stop`.
 ---
 
 
-← [Tracker Kalman — `src/usv/tracking.py`](12-tracker-kalman-src-usv-tracking-py.md) · [Kontrol — `src/usv/control.py`](14-kontrol-src-usv-control-py.md) →
+← [Tracker Kalman — `src/usv/object_detection/tracking.py`](12-tracker-kalman-src-usv-tracking-py.md) · [Kontrol — `src/usv/control_boat/control.py`](14-kontrol-src-usv-control-py.md) →

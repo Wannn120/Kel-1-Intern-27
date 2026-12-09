@@ -3,7 +3,7 @@ import time
 
 from pymavlink import mavutil
 
-from usv.hardware import MavlinkLink, TelemetryHistory, wait_autopilot_heartbeat
+from usv.hardware.devices import MavlinkLink, TelemetryHistory, wait_autopilot_heartbeat
 
 
 class FakeMav:
@@ -33,6 +33,36 @@ class FakeConnection:
 
     def close(self):
         pass
+
+
+class FakeParameterValue:
+    def __init__(self, name, value):
+        self.param_id = name.encode("ascii")
+        self.param_value = value
+
+
+class FakeParameterMav(FakeMav):
+    def __init__(self, connection, values):
+        super().__init__()
+        self.connection = connection
+        self.values = values
+        self.requests = []
+
+    def param_request_read_send(self, _system, _component, name, _index):
+        parameter = name.decode("ascii")
+        self.requests.append(parameter)
+        if parameter in self.values:
+            self.connection.messages.append(
+                FakeParameterValue(parameter, self.values[parameter]))
+
+
+class FakeParameterConnection(FakeConnection):
+    def __init__(self, values):
+        self.messages = []
+        self.mav = FakeParameterMav(self, values)
+
+    def recv_match(self, **_kwargs):
+        return self.messages.pop(0) if self.messages else None
 
 
 class HeartbeatSequence:
@@ -76,12 +106,9 @@ def make_link(connection):
     link.rc_channels = ()
     link.servo_outputs = ()
     link.steering_channel, link.throttle_channel = 1, 3
-    link.gps_fix_type = 0
-    link.hdop = None
-    link.latitude = link.longitude = None
     link.heading_deg = link.speed_mps = None
     link.battery_remaining_pct = None
-    link.last_gps_update = link.last_battery_update = 0.0
+    link.last_battery_update = 0.0
     link.operator_override_channel = None
     link.operator_override_pwm = 1800
     link.manual_override_active = False
@@ -147,7 +174,7 @@ def test_manual_override_releases_rc_and_ignores_later_commands():
 
 
 def test_reconnect_replaces_dead_connection(monkeypatch):
-    import usv.hardware as hardware
+    import usv.hardware.devices as hardware
 
     old = FakeConnection()
     new = FakeConnection()
@@ -164,7 +191,7 @@ def test_reconnect_replaces_dead_connection(monkeypatch):
 
 
 def test_telemetry_history_returns_closest_sample_within_tolerance():
-    from usv.types import VehicleTelemetry
+    from usv.core.types import VehicleTelemetry
 
     history = TelemetryHistory(max_samples=3, tolerance_s=0.2)
     history.append(VehicleTelemetry(timestamp=1.0))
@@ -175,3 +202,61 @@ def test_telemetry_history_returns_closest_sample_within_tolerance():
     history.clear()
     assert len(history) == 0
 
+
+def test_sitl_output_mapping_reads_required_differential_thrust_parameters():
+    connection = FakeParameterConnection({
+        "SERVO1_FUNCTION": 73,
+        "SERVO3_FUNCTION": 74,
+    })
+    link = make_link(connection)
+
+    assert link.verify_sitl_boat_output_mapping() == {
+        "SERVO1_FUNCTION": 73.0,
+        "SERVO3_FUNCTION": 74.0,
+    }
+    assert connection.mav.requests == [
+        "SERVO1_FUNCTION", "SERVO3_FUNCTION",
+    ]
+
+
+def test_sitl_output_mapping_accepts_separate_steering_and_throttle():
+    connection = FakeParameterConnection({
+        "SERVO1_FUNCTION": 26,
+        "SERVO3_FUNCTION": 70,
+    })
+    link = make_link(connection)
+
+    assert link.verify_sitl_boat_output_mapping() == {
+        "SERVO1_FUNCTION": 26.0,
+        "SERVO3_FUNCTION": 70.0,
+    }
+
+
+def test_sitl_output_mapping_rejects_mixed_functions_without_writing_parameters():
+    connection = FakeParameterConnection({
+        "SERVO1_FUNCTION": 26,
+        "SERVO3_FUNCTION": 74,
+    })
+    link = make_link(connection)
+
+    try:
+        link.verify_sitl_boat_output_mapping()
+    except ValueError as error:
+        assert "Unsupported SITL output mapping" in str(error)
+        assert "No RC override has been sent" in str(error)
+    else:
+        raise AssertionError("incorrect SITL output mapping should be rejected")
+    assert connection.mav.requests == [
+        "SERVO1_FUNCTION", "SERVO3_FUNCTION",
+    ]
+
+
+def test_read_parameter_times_out_when_autopilot_does_not_reply():
+    link = make_link(FakeParameterConnection({}))
+
+    try:
+        link.read_parameter("SERVO1_FUNCTION", timeout_s=0.01, attempts=1)
+    except TimeoutError as error:
+        assert "SERVO1_FUNCTION" in str(error)
+    else:
+        raise AssertionError("missing parameter reply should time out")

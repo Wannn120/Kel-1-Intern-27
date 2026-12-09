@@ -1,29 +1,27 @@
-# Ambang watchdog, recovery, geofence, dan preflight. Nilai ini adalah titik
+# =============================================================
+# TUNABLE FAIL-SAFE PARAMETERS - ubah di file ini
+# =============================================================
+# Ambang watchdog, recovery, dan preflight. Nilai ini adalah titik
 # awal; tuning harus didukung hasil uji bench/SITL/air.
 max_mission_s: 300.0
+no_buoy_timeout_s: 10.0
 command_timeout_s: 0.5
 preflight_timeout_s: 5.0
 require_operator_start: true
-require_gps_fix: true
 require_battery_telemetry: true
 minimum_battery_pct: 20
 telemetry_stale_s: 2.0
-max_hdop: 2.5
-# Jendela vision-only saat GPS runtime hilang. Setelah ini SAFE_STOP.
-gps_loss_timeout_s: 10.0
 stall_throttle_pwm: 1520
 stall_speed_mps: 0.10
 stall_timeout_s: 5.0
 frame_timeout_s: 0.3
-geofence_radius_m: 50
 coast_s: 0.5
 hold_s: 2.0
 search_s: 5.0
-return_s: 8.0
 search_sweep_period_s: 1.0
 search_sweep_fraction: 0.20
 # Jangan bergerak bila target tahap misi tidak muncul dalam batas waktu ini.
-initial_target_timeout_s: 8.0
+initial_target_timeout_s: 10.0
 obstacle_avoid_s: 2.0
 obstacle_avoid_fraction: 0.50
 save_video: false

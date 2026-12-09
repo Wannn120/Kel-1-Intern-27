@@ -1,4 +1,4 @@
-# 4. Konfigurasi — `src/usv/config.py` dan `config/*.yaml`
+# 4. Konfigurasi — `src/usv/core/config.py` dan `config/*.yaml`
 
 > Bagian 4 dari 23 · [Daftar isi](README.md)
 
@@ -21,10 +21,10 @@ proses**; tidak menulis YAML/parameter.
 | Kelompok | Aturan |
 | --- | --- |
 | perception | `backend` ∈ {`openvino`,`hsv`} |
-| control | `throttle_pwm_min ≤ throttle_pwm_stop ≤ throttle_pwm_max`; `zone_left_x < zone_center_x < zone_right_x`; `steering_pwm_min ≤ center ≤ max` (implisit lewat clamp) |
+| control | `throttle_pwm_min ≤ throttle_pwm_stop ≤ throttle_pwm_max`; `zone_left_x < zone_center_x < zone_right_x`; `steering_pwm_min ≤ center ≤ max` (implisit lewat clamp); `0 < adaptive_near_distance_m < adaptive_far_distance_m`; gain steering adaptif positif |
 | mavlink | channel kemudi/throttle 1–8; `operator_override_channel` 1–18 dan beda dari channel kemudi/throttle; `telemetry_history_size ≥ 2`; `telemetry_sync_tolerance_s ≥ 0` |
 | speed | envelope `minimum_pwm`/`maximum_pwm` di dalam limit throttle; `finish_push_pwm` di dalam envelope |
-| safety | `minimum_battery_pct` 0–100; `coast_s < hold_s < search_s < return_s`; `frame_timeout_s`, `stall_timeout_s`, `gps_loss_timeout_s` > 0; `max_hdop ≥ 0` |
+| safety | `minimum_battery_pct` 0–100; `coast_s < hold_s < search_s`; `frame_timeout_s`, `stall_timeout_s` > 0 |
 | mission | `gate_min_distance_m`, `black_pass_distance_m`, `*_distance_m` ≥ 0; `use_metric_distance` boolean; tinggi buoy > 0 |
 | camera | `exposure` angka atau null; `horizontal_fov_deg` (0,180); `focal_length_px` > 0 atau null; `focal_reference_width` > 0 |
 | hsv | `roi_top_ratio` [0,1); `maximum_area_ratio` (0,1]; `bright_v`/`max_mean_v` 0–255; `max_bright_fraction` 0–1; `max_rejected_s` > 0; tiap label punya ≥1 rentang HSV valid dalam batas OpenCV |
@@ -44,13 +44,12 @@ Nilai bawaan generik; wajib dikalibrasi dari video kolam.
 ### `config/failsafe.yaml`
 
 Ambang watchdog/recovery/preflight: `max_mission_s`, `command_timeout_s`,
-`preflight_timeout_s`, `require_operator_start`, `require_gps_fix`,
-`require_battery_telemetry`, `minimum_battery_pct`, `telemetry_stale_s`,
-`max_hdop`, `gps_loss_timeout_s`, `stall_*`, `frame_timeout_s`,
-`geofence_radius_m`, `coast_s`/`hold_s`/`search_s`/`return_s`, `search_sweep_*`,
+`preflight_timeout_s`, `require_operator_start`, `require_battery_telemetry`,
+`minimum_battery_pct`, `telemetry_stale_s`, `stall_*`, `frame_timeout_s`,
+`coast_s`/`hold_s`/`search_s`, `search_sweep_*`,
 `obstacle_avoid_*`, `save_video`, `log_directory`.
 
 ---
 
 
-← [Tipe data dasar — `src/usv/types.py`](03-tipe-data-dasar-src-usv-types-py.md) · [Discovery port — `src/usv/ports.py`](05-discovery-port-src-usv-ports-py.md) →
+← [Tipe data dasar — `src/usv/core/types.py`](03-tipe-data-dasar-src-usv-types-py.md) · [Discovery port — `src/usv/hardware/ports.py`](05-discovery-port-src-usv-ports-py.md) →

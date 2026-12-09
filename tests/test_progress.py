@@ -1,6 +1,6 @@
 from io import StringIO
 
-from usv.progress import ProgressReporter
+from usv.runtime.progress import ProgressReporter
 
 
 def test_progress_reporter_shows_stages_percent_and_completion():

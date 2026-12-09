@@ -1,4 +1,4 @@
-# 7. Persepsi OpenVINO — `src/usv/perception.py`
+# 7. Persepsi OpenVINO — `src/usv/object_detection/perception.py`
 
 > Bagian 7 dari 23 · [Daftar isi](README.md)
 
@@ -17,7 +17,13 @@ Default confidence `0.10` dan IoU `0.70` mengikuti skrip pembanding pengguna.
 Frame asli tidak dimodifikasi oleh inferensi dan digunakan kembali untuk HUD
 serta rekaman.
 
+Backend gabungan `openvino_hsv` memakai hasil model ini sebagai proposal utama.
+Pasangan HSV berlabel sama yang cukup tumpang tindih digunakan untuk
+memperhalus koordinat box, sedangkan proposal OpenVINO tanpa pasangan tetap
+dipertahankan. Implementasi penggabungan ada di
+`src/usv/object_detection/hybrid.py`.
+
 ---
 
 
-← [Hardware — `src/usv/hardware.py`](06-hardware-src-usv-hardware-py.md) · [Persepsi HSV klasik — `src/usv/color_perception.py`](08-persepsi-hsv-klasik-src-usv-color-perception-py.md) →
+← [Hardware — `src/usv/hardware/devices.py`](06-hardware-src-usv-hardware-py.md) · [Persepsi HSV klasik — `src/usv/object_detection/color_perception.py`](08-persepsi-hsv-klasik-src-usv-color-perception-py.md) →

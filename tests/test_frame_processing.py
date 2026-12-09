@@ -1,0 +1,71 @@
+import numpy as np
+import pytest
+
+from usv.hardware.devices import VideoFileFrames, frame_content_rect, resize_frame
+
+
+def test_resize_frame_returns_configured_square_dimensions():
+    source = np.zeros((1080, 1844, 3), dtype=np.uint8)
+
+    result = resize_frame(source, 511, 511)
+
+    assert result.shape == (511, 511, 3)
+    assert tuple(result[0, 0]) == (114, 114, 114)
+    assert tuple(result[255, 255]) == (0, 0, 0)
+
+
+def test_resize_frame_preserves_object_aspect_ratio():
+    source = np.zeros((200, 400, 3), dtype=np.uint8)
+    source[50:150, 100:300] = (0, 0, 255)
+
+    result = resize_frame(source, 100, 100)
+
+    red = np.where(result[:, :, 2] == 255)
+    ratio = (red[1].max() - red[1].min() + 1) / (red[0].max() - red[0].min() + 1)
+    assert 1.9 <= ratio <= 2.1
+    assert tuple(result[0, 0]) == (114, 114, 114)
+
+
+def test_resize_frame_preserves_already_matching_frame():
+    source = np.zeros((511, 511, 3), dtype=np.uint8)
+
+    assert resize_frame(source, 511, 511) is source
+
+
+def test_frame_content_rect_reports_centered_letterbox_bounds():
+    assert frame_content_rect((1080, 1844, 3), 511, 511) == (0, 106, 511, 299)
+    assert frame_content_rect((511, 511, 3), 511, 511) == (0, 0, 511, 511)
+
+
+def test_video_replay_advances_to_next_frame_without_pause():
+    class Capture:
+        def __init__(self):
+            self.frames = [np.full((2, 2, 3), value, dtype=np.uint8)
+                           for value in (10, 20)]
+            self.reads = 0
+
+        def get(self, _property):
+            return 1000.0
+
+        def read(self):
+            frame = self.frames[self.reads]
+            self.reads += 1
+            return True, frame.copy()
+
+        def release(self):
+            pass
+
+    capture = Capture()
+    stream = VideoFileFrames(capture, fallback_fps=30)
+    ok, first, _ = stream.read(0.1)
+    ok_next, next_frame, _ = stream.read(0.1)
+    assert ok and ok_next
+    assert capture.reads == 2
+    assert np.all(first == 10)
+    assert np.all(next_frame == 20)
+
+
+@pytest.mark.parametrize(("width", "height"), [(0, 511), (511, 0), (-1, 511)])
+def test_resize_frame_rejects_nonpositive_dimensions(width, height):
+    with pytest.raises(ValueError, match="must be positive"):
+        resize_frame(np.zeros((10, 10, 3), dtype=np.uint8), width, height)

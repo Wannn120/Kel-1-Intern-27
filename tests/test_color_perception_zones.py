@@ -1,8 +1,8 @@
 import cv2
 import numpy as np
 
-from usv.color_perception import HSVColorDetector
-from usv.zones import HorizontalZone, classify_x
+from usv.object_detection.color_perception import HSVColorDetector
+from usv.object_detection.zones import HorizontalZone, classify_x
 
 
 def detector_config():
@@ -54,4 +54,3 @@ def test_hsv_detector_rejects_overexposed_frame():
     detector = HSVColorDetector(settings)
     assert detector.detect(frame) == []
     assert detector.last_frame_rejected is True
-

@@ -1,7 +1,12 @@
+# =============================================================
+# TUNABLE PARAMETERS - ubah parameter operasi di file ini
+# =============================================================
+# Semua nilai berikut dimuat melalui src/usv/core/config.py. Untuk variasi
+# berulang, gunakan profil config baru; jangan hard-code nilai ke modul.
 camera:
   index: auto
-  width: 640
-  height: 480
+  width: 511
+  height: 511
   fps: 30
   # Coba buka ulang kamera bila capture berhenti menghasilkan frame.
   reconnect_attempts: 3
@@ -12,7 +17,7 @@ camera:
   # yang diukur pada focal_reference_width. Salah satu sumber dipakai.
   horizontal_fov_deg: 62.0
   focal_length_px: null
-  focal_reference_width: 640
+  focal_reference_width: 511
 model:
   xml: best_int8_openvino_model/best.xml
   # Keep low-confidence be/sy detections; the replay loses them at higher cutoffs.
@@ -21,6 +26,8 @@ model:
   input_size: 512
 perception:
   backend: openvino
+  # Fusion OpenVINO/HSV: refine only same-class detections above this IoU.
+  hsv_refinement_iou: 0.20
 hsv:
   roi_top_ratio: 0.0
   blur_kernel: 5
@@ -65,14 +72,17 @@ mavlink:
   operator_override_channel: null
   operator_override_pwm: 1800
 control:
-  frame_width: 512
-  frame_height: 512
-  center_x: 256
+  frame_width: 511
+  frame_height: 511
+  center_x: 255.5
   zone_left_x: 230
-  zone_center_x: 256
+  zone_center_x: 255.5
   zone_right_x: 280
   kp: 0.65
-  kd: 0.08
+  # Avoid derivative steering spikes when detector box centers move frame-to-frame.
+  kd: 0.0
+  # PWM delta per unit normalized target error; tune after verifying servo mapping.
+  steering_pwm_per_error: 250
   steering_pwm_center: 1500
   steering_pwm_min: 1300
   steering_pwm_max: 1700
@@ -81,11 +91,12 @@ control:
   throttle_pwm_min: 1500
   throttle_pwm_max: 1650
   max_pwm_change_per_s: 180
-  max_steer_error_for_cruise: 0.20
-  close_object_area_ratio: 0.16
-  # Estimasi jarak monokular hanya menurunkan throttle bila > 0.
-  metric_slowdown_start_m: 0.0
-  # Reverse hanya untuk pemulihan stall; aktifkan setelah ESC/thruster diuji.
+  # Bounding-box distance adaptation: stronger steering near, softer far away.
+  adaptive_near_distance_m: 0.8
+  adaptive_far_distance_m: 4.0
+  near_object_steering_gain: 1.5
+  far_object_steering_gain: 0.75
+  # Reverse dilarang pada runner misi; permintaan recovery reverse jadi SAFE_STOP.
   reverse_enabled: false
   reverse_pwm: 1450
   reverse_pulse_s: 1.0
@@ -98,8 +109,6 @@ mission:
   gate_near_confirm_frames: 3
   gate_missing_frames: 5
   gate_lockout_s: 2.0
-  # Verifikasi ganda: jarak GPS minimum antar-gate saat GPS tersedia.
-  gate_min_distance_m: 1.0
   # Estimasi jarak monokular opsional (meter). Aktifkan setelah kalibrasi.
   use_metric_distance: false
   gate_near_distance_m: 4.0
@@ -112,8 +121,6 @@ mission:
     bk: 0.45
     sy: 0.30
   buoy_default_height_m: 0.45
-  gate_single_green_x: 236
-  gate_single_red_x: 276
   black_buoy_target_x: 230
   # The trained model's black buoy box reaches about 0.09 of frame height here.
   black_near_height_ratio: 0.08
@@ -122,18 +129,20 @@ mission:
   black_pass_s: 2.0
   # Reject brief detector dropouts before treating bk as cleared.
   black_exit_confirm_frames: 3
-  # Jarak minimum (m) sebagai alternatif waktu saat melewati bk; 0 = nonaktif.
-  black_pass_distance_m: 2.0
   black_exit_x_ratio: 0.15
   # Offset target kiri saat bk clear untuk mencari sy/be.
   black_arc_steer_bias: -0.25
-  # Gain koreksi heading selama kapal memutari bk.
+  # Gain koreksi heading hanya sebagai fallback bila buoy hitam hilang.
   black_heading_hold_gain: 0.35
   blue_confirm_frames: 3
   # Setelah busur melewati batas heading ini tanpa be, masuk SEARCH terbatas.
-  arc_search_heading_deg: 120.0
+  # Turn left this far, then hold heading while searching for be.
+  arc_search_heading_deg: 90.0
+  # Apply a strong heading correction; soften later using SITL turn-rate evidence.
+  arc_heading_hold_gain: 0.80
+  # Fallback agar busur tanpa heading feedback tidak berputar tanpa batas.
+  arc_no_heading_timeout_s: 12.0
   search_timeout_s: 8.0
-  finish_push_s: 1.5
   finish_area_ratio: 0.48
   finish_bottom_margin_ratio: 0.08
   finish_lost_frames: 3
@@ -154,10 +163,7 @@ speed:
   minimum_pwm: 1520
   cruise_pwm: 1580
   maximum_pwm: 1650
-  turn_slowdown: 0.35
-  near_object_slowdown: 0.40
-  low_confidence_slowdown: 0.25
-  metric_near_slowdown: 0.25
+  # Fixed forward PWM by mission phase; SAFE_STOP alone sends throttle neutral.
   black_pass_pwm: 1550
   arc_pwm: 1540
   finish_approach_pwm: 1540

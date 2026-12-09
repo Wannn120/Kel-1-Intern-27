@@ -1,8 +1,8 @@
 import numpy as np
 
-from usv.control import ActuatorCommand
-from usv.overlay import FpsCounter, draw_overlay
-from usv.types import Detection, MissionDecision, MissionState
+from usv.control_boat.control import ActuatorCommand
+from usv.visualization.overlay import FpsCounter, draw_overlay
+from usv.core.types import Detection, MissionDecision, MissionState
 
 
 def test_fps_counter_reports_rate_and_ignores_single_sample():
@@ -36,4 +36,28 @@ def test_draw_overlay_without_decision_or_target():
     frame = np.zeros((240, 320, 3), dtype=np.uint8)
     result = draw_overlay(frame)
     assert result.shape == (240, 320, 3)
+    assert frame.any()
+
+
+def test_draw_overlay_keeps_guidance_line_during_heading_hold():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    decision = MissionDecision(
+        MissionState.S2_PASS_BK, None, "bk", 0.65, steer_bias=0.2)
+
+    draw_overlay(frame, decision=decision, center_x=320)
+
+    assert tuple(frame[200, 384]) == (0, 200, 255)
+
+
+def test_draw_overlay_displays_actual_servo_outputs_when_available():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+
+    result = draw_overlay(
+        frame,
+        command=ActuatorCommand(1560, 1520),
+        rc_channels=(1550, None, 1510),
+        servo_outputs=(1500, None, 1600),
+    )
+    assert result is frame
+    assert frame.any()
     assert frame.any()

@@ -1,6 +1,7 @@
 import argparse
 import csv
 from dataclasses import replace
+import json
 import signal
 import sys
 import time
@@ -8,20 +9,21 @@ from pathlib import Path
 
 import cv2
 
-from usv.config import PROJECT_ROOT, apply_sitl_profile, load_config
-from usv.color_perception import HSVColorDetector
-from usv.control import ActuatorCommand, AdaptiveController
-from usv.distance import detection_distances
-from usv.hardware import LatestFrameCamera, MavlinkLink, VideoFileFrames, open_camera
-from usv.mission import MissionController
-from usv.overlay import FpsCounter, draw_overlay
-from usv.perception import OpenVinoDetector
-from usv.progress import ProgressReporter
-from usv.safety import SafetyMonitor
-from usv.tracking import ObjectTracker
-from usv.types import VehicleTelemetry
-from usv.video_output import create_h264_mp4_writer
-from usv.zones import classify_x
+from usv.core.config import PROJECT_ROOT, apply_sitl_profile, load_config
+from usv.control_boat.control import AdaptiveController
+from usv.control_boat.mission import MissionController
+from usv.control_boat.safety import SafetyMonitor
+from usv.hardware.devices import (
+    LatestFrameCamera, MavlinkLink, VideoFileFrames, frame_content_rect, open_camera, resize_frame,
+)
+from usv.visualization.overlay import FpsCounter, draw_overlay
+from usv.object_detection.distance import detection_distances
+from usv.object_detection.factory import create_detector
+from usv.object_detection.tracking import ObjectTracker
+from usv.object_detection.zones import classify_x
+from usv.runtime.progress import ProgressReporter
+from usv.core.types import VehicleTelemetry
+from usv.visualization.video_output import create_mp4_writer
 
 
 def _record_preflight_abort(log_dir: Path, reason: str) -> Path:
@@ -35,28 +37,42 @@ def _record_preflight_abort(log_dir: Path, reason: str) -> Path:
     return path
 
 
-def main() -> int:
+def _warmup_detector(detector, frame) -> float:
+    started = time.monotonic()
+    detector.detect(frame)
+    return time.monotonic() - started
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Vision-guided USV mission runner")
     parser.add_argument("--config")
     parser.add_argument("--camera", help="Camera index; auto-scans 0..9 by default")
     parser.add_argument("--video", help="Recorded video for replay")
-    parser.add_argument("--backend", choices=("openvino", "hsv"),
+    parser.add_argument("--backend", choices=("openvino", "hsv", "openvino_hsv"),
                         help="Perception backend; default is configured backend")
     parser.add_argument("--connection", help="MAVLink port or URL; default auto")
     parser.add_argument("--sitl", action="store_true",
                         help="Use ArduRover SITL profile; defaults to local TCP 5762 (remote TCP:IP:5762 allowed)")
     parser.add_argument("--check-connection", action="store_true", help="Scan ports and verify heartbeat without camera or RC output")
     parser.add_argument("--enable-actuators", action="store_true", help="Enable RC override output; never auto-arms")
+    parser.add_argument("--sitl-replay-actuators", action="store_true",
+                        help="Allow a recorded video to command only the local SITL endpoint at tcp:127.0.0.1:5762")
     parser.add_argument("--start", action="store_true", help="Skip the operator-ready prompt")
     parser.add_argument("--dry-run", action="store_true",
                         help="Headless non-actuator run; prints commands and implies --no-display")
     parser.add_argument("--no-display", action="store_true")
     parser.add_argument("--save-video", action="store_true",
                         help="Save the annotated camera/replay feed to output/logs/run_*.mp4")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     progress = ProgressReporter()
-    if args.video and args.enable_actuators:
-        parser.error("--video cannot be combined with --enable-actuators")
+    if args.video and args.enable_actuators and not args.sitl_replay_actuators:
+        parser.error("--video cannot be combined with --enable-actuators outside the explicit local SITL replay mode")
+    if args.sitl_replay_actuators and not (args.video and args.sitl and args.enable_actuators):
+        parser.error("--sitl-replay-actuators requires --video, --sitl, and --enable-actuators")
+    if args.sitl_replay_actuators and args.connection not in (None, "tcp:127.0.0.1:5762"):
+        parser.error("--sitl-replay-actuators is restricted to tcp:127.0.0.1:5762")
+    if args.sitl_replay_actuators and args.start:
+        parser.error("--sitl-replay-actuators cannot skip the operator-ready prompt")
     if args.dry_run and args.enable_actuators:
         parser.error("--dry-run cannot be combined with --enable-actuators")
     if args.dry_run:
@@ -76,24 +92,35 @@ def main() -> int:
         config["mavlink"]["connection"] = args.connection
     if args.save_video:
         config["safety"]["save_video"] = True
+    if args.sitl_replay_actuators:
+        config["safety"]["require_operator_start"] = True
     if args.enable_actuators and not config["mavlink"]["mapping_confirmed"]:
         parser.error("actuators are locked until verified RC channels/PWM are recorded and mavlink.mapping_confirmed is true")
+    if args.sitl_replay_actuators:
+        print(
+            "[SITL replay] OPEN-LOOP: video is not linked to SITL pose. "
+            "Video detections select targets; SITL heading only bounds the left "
+            "arc and holds course. Map track is not the video's course."
+        )
 
     if args.check_connection:
         progress.stage("Mencari MAVLink dan menunggu heartbeat autopilot (baca-saja)")
         link = MavlinkLink(config["mavlink"])
         try:
-            progress.stage("Mengumpulkan heartbeat, GPS, baterai, RC input, dan output servo")
+            progress.stage("Mengumpulkan heartbeat, baterai, RC input, dan output servo")
             if args.sitl and (link.autopilot_id != 3 or link.vehicle_type_id not in (10, 11)):
                 raise RuntimeError("SITL endpoint is not reporting an ArduPilot Rover/Boat heartbeat")
+            if args.sitl:
+                output_mapping = link.verify_sitl_boat_output_mapping()
+                print("Twin-thruster mapping: "
+                      + ", ".join(f"{key}={value:g}" for key, value in output_mapping.items()))
             telemetry = link.collect_diagnostics()
             autopilots = {3: "ArduPilot", 12: "PX4"}
             autopilot = autopilots.get(telemetry.autopilot_id, str(telemetry.autopilot_id))
             print("Heartbeat terverifikasi; mode pemeriksaan hanya membaca dan tidak mengirim RC override.")
             print(f"Autopilot ID/name: {telemetry.autopilot_id}/{autopilot}; "
                   f"vehicle type: {telemetry.vehicle_type_id}; firmware: {telemetry.firmware_version or 'unavailable'}")
-            print(f"Custom mode: {telemetry.custom_mode}; GPS fix: {telemetry.gps_fix_type}; "
-                  f"HDOP: {telemetry.hdop}; battery: {telemetry.battery_remaining_pct}%")
+            print(f"Custom mode: {telemetry.custom_mode}; battery: {telemetry.battery_remaining_pct}%")
             print(f"RC input PWM: {telemetry.rc_channels or 'not received'}")
             print(f"Servo output PWM: {telemetry.servo_outputs or 'not received'}")
             progress.finish("Pemeriksaan koneksi selesai; tidak ada perintah aktuator dikirim")
@@ -125,16 +152,8 @@ def main() -> int:
             raise
 
     try:
-        if config["perception"]["backend"] == "openvino":
-            model_path = Path(config["model"]["xml"])
-            if not model_path.is_absolute():
-                model_path = PROJECT_ROOT / model_path
-            progress.stage(f"Memuat model OpenVINO di CPU: {model_path}")
-            detector = OpenVinoDetector(model_path, config["model"]["input_size"],
-                                        config["model"]["confidence"], config["model"]["nms_iou"])
-        else:
-            progress.stage("Menyiapkan detektor HSV")
-            detector = HSVColorDetector(config)
+        progress.stage(f"Menyiapkan backend persepsi: {config['perception']['backend']}")
+        detector = create_detector(config)
     except Exception as error:
         capture.release()
         _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], str(error))
@@ -161,6 +180,14 @@ def main() -> int:
         reason = "Preflight gagal: kamera tidak menghasilkan frame baru"
         _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
         raise RuntimeError(reason)
+    first_frame = (
+        first_frame[0],
+        resize_frame(first_frame[1], config["camera"]["width"], config["camera"]["height"]),
+        first_frame[2],
+    )
+    progress.stage("Warm-up model persepsi (frame ini tidak dipakai untuk navigasi)")
+    warmup_elapsed = _warmup_detector(detector, first_frame[1])
+    progress.finish(f"Warm-up selesai dalam {warmup_elapsed:.2f} s")
     mission, controller = MissionController(config), AdaptiveController(config)
     tracker = ObjectTracker(config["mission"]["gate_missing_frames"])
     safety = SafetyMonitor(config)
@@ -182,13 +209,26 @@ def main() -> int:
             mission.mark_preflight(False, reason)
             _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
             raise RuntimeError(reason)
+        if args.sitl:
+            progress.stage("Memeriksa mapping twin-thruster ArduRover (read-only)")
+            try:
+                output_mapping = link.verify_sitl_boat_output_mapping()
+            except (TimeoutError, ValueError, ConnectionError) as error:
+                link.close()
+                camera_stream.close()
+                reason = str(error)
+                mission.mark_preflight(False, reason)
+                _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
+                raise RuntimeError(reason) from error
+            print("[mavlink] Twin-thruster mapping OK: "
+                  + ", ".join(f"{key}={value:g}" for key, value in output_mapping.items()))
         deadline = time.monotonic() + config["safety"]["preflight_timeout_s"]
         while True:
             progress.update(
                 "Preflight",
                 config["safety"]["preflight_timeout_s"] - max(0.0, deadline - time.monotonic()),
                 config["safety"]["preflight_timeout_s"],
-                "menunggu heartbeat/GPS/baterai/geofence",
+                "menunggu heartbeat/baterai",
             )
             telemetry = link.poll_telemetry()
             failures = safety.check_preflight(telemetry)
@@ -207,7 +247,6 @@ def main() -> int:
             progress.stage("Preflight lulus; menunggu operator menyatakan siap")
             input("Preflight lulus. Tekan Enter saat area aman dan operator siap... ")
         telemetry = link.poll_telemetry()
-        safety.establish_home(telemetry)
         link.start_background(config["mavlink"]["command_rate_hz"],
                               config["safety"]["command_timeout_s"],
                               config["control"]["steering_pwm_center"],
@@ -222,10 +261,11 @@ def main() -> int:
     log_file = log_path.open("w", newline="", encoding="utf-8")
     logger = csv.writer(log_file)
     logger.writerow(["elapsed_s", "state", "gates", "target", "target_x", "steering_pwm", "throttle_pwm",
-                     "target_zone", "kp", "kd", "heading_deg", "latitude", "longitude", "speed_mps", "battery_pct",
-                     "recovery_level", "hdop", "frame_age_ms", "inference_ms", "loop_ms",
+                     "target_zone", "kp", "kd", "heading_deg", "speed_mps", "battery_pct",
+                     "recovery_level", "frame_age_ms", "inference_ms", "loop_ms",
                      "fresh_detections", "tracked_detections", "photo_taken", "reason",
-                     "target_distance_m", "frame_timestamp", "telemetry_timestamp", "sync_offset_ms"])
+                     "target_distance_m", "frame_timestamp", "telemetry_timestamp", "sync_offset_ms",
+                     "rc_channels", "servo_outputs"])
     print(f"Log: {log_file.name}; tekan q/Esc untuk SAFE_STOP")
     interrupted = False
 
@@ -242,6 +282,8 @@ def main() -> int:
     rejected_since = None
     video_writer = None
     stop_recorded = False
+    operator_took_over = False
+    safety.last_buoy_seen_at = mission_started_at
 
     def log_failsafe(reason: str, now: float, frame_age_ms: float | None = None,
                      inference_ms: float = 0.0, loop_ms: float = 0.0) -> None:
@@ -256,11 +298,12 @@ def main() -> int:
             print(f"[SAFE_STOP] {reason}")
         logger.writerow([round(now - mission.started_at, 3), decision.state.value, mission.gates_passed,
                          "", None, center, stop, None, config["control"]["kp"], config["control"]["kd"],
-                         telemetry.heading_deg, telemetry.latitude, telemetry.longitude,
-                         telemetry.speed_mps, telemetry.battery_remaining_pct, 0, telemetry.hdop,
+                         telemetry.heading_deg, telemetry.speed_mps,
+                         telemetry.battery_remaining_pct, 0,
                          frame_age_ms, round(inference_ms, 2), round(loop_ms, 2), 0, 0,
                          int(mission.photo_taken), reason, "", round(now, 3),
-                         round(telemetry.timestamp, 3), ""])
+                         round(telemetry.timestamp, 3), "",
+                         json.dumps(telemetry.rc_channels), json.dumps(telemetry.servo_outputs)])
         stop_recorded = True
 
     try:
@@ -272,10 +315,15 @@ def main() -> int:
                 ok, frame, frame_time = camera_stream.read(config["safety"]["frame_timeout_s"])
             now = time.monotonic()
             if not ok or frame is None or now - frame_time > config["safety"]["frame_timeout_s"]:
+                if args.video and mission.state.value == "DONE":
+                    break
                 frame_age_ms = (now - frame_time) * 1000 if frame_time else None
                 log_failsafe("camera frame timeout/read failed", now, frame_age_ms,
                              loop_ms=(now - previous_time) * 1000)
                 break
+            content_rect = frame_content_rect(
+                frame.shape, config["camera"]["width"], config["camera"]["height"])
+            frame = resize_frame(frame, config["camera"]["width"], config["camera"]["height"])
             inference_started = time.monotonic()
             fresh_detections = detector.detect(frame)
             inference_elapsed = time.monotonic() - inference_started
@@ -294,6 +342,18 @@ def main() -> int:
                     break
                 continue
             rejected_since = None
+            missing_buoy_error = (
+                None if mission.state.value in ("DONE", "SAFE_STOP")
+                else safety.check_buoy_visibility(fresh_detections, now)
+            )
+            if missing_buoy_error:
+                if args.video:
+                    mission.safe_stop(missing_buoy_error, now)
+                else:
+                    log_failsafe(missing_buoy_error, now,
+                                 (now - frame_time) * 1000, inference_elapsed * 1000,
+                                 (now - previous_time) * 1000)
+                    break
             detections = tracker.update(fresh_detections)
             telemetry_now = link.poll_telemetry() if link else VehicleTelemetry(heartbeat_ok=True, timestamp=now)
             telemetry = telemetry_now
@@ -303,10 +363,12 @@ def main() -> int:
                 if synced is not None:
                     telemetry = synced
                     sync_offset_ms = (synced.timestamp - frame_time) * 1000
-            position = safety.update_position(telemetry, now) if link else None
-            gps_position = safety.gps_position(telemetry) if link else None
-            decision = mission.step(detections, frame, now, heading_deg=telemetry.heading_deg,
-                                    position=position, gps_position=gps_position)
+            decision = mission.step(
+                detections, frame, now, heading_deg=telemetry.heading_deg,
+                content_rect=content_rect,
+            )
+            if args.video and missing_buoy_error:
+                decision = replace(decision, reason=missing_buoy_error)
             dt, previous_time = now - previous_time, now
             if link and not telemetry_now.heartbeat_ok:
                 print("[mavlink] Heartbeat lost; attempting reconnect...")
@@ -322,12 +384,14 @@ def main() -> int:
             safety_error = safety.check_runtime(telemetry_now, now) if link else None
             if safety_error:
                 decision = mission.safe_stop(safety_error, now)
-            if link and telemetry_now.manual_override_active:
+            if link and telemetry_now.manual_override_active and not operator_took_over:
                 # The plan requires manual takeover to regain authority, so stop
                 # overriding and release the RC channels to the pilot.
                 link.hand_over_control()
+                operator_took_over = True
                 print("[safety] Operator manual override; RC control released to pilot")
-            recovery = safety.recover(decision, fresh_detections, telemetry, now, frame.shape[1])
+            recovery = safety.recover(
+                decision, fresh_detections, telemetry, now, frame.shape[1])
             obstacle = None
             if decision.state.value != "SAFE_STOP":
                 obstacle = safety.avoid_obstacle(decision, fresh_detections, frame.shape, now)
@@ -344,12 +408,10 @@ def main() -> int:
                                    speed_hint=recovery.speed_hint, reason=recovery.reason)
             command = controller.compute(decision, detections, frame.shape, dt)
             stall = safety.stall_response(command.throttle_pwm, telemetry, now) if link else None
-            if stall and stall.stop:
-                decision = mission.safe_stop(stall.reason, now)
+            if stall and (stall.stop or stall.reverse):
+                reason = stall.reason or "reverse recovery is disabled"
+                decision = mission.safe_stop(reason, now)
                 command = controller.compute(decision, detections, frame.shape, dt)
-            elif stall and stall.reverse:
-                decision = replace(decision, reason=stall.reason)
-                command = ActuatorCommand(config["control"]["steering_pwm_center"], stall.throttle_pwm)
             target_zone = None
             if decision.target_x is not None:
                 zone_scale = frame.shape[1] / config["control"]["frame_width"]
@@ -359,7 +421,7 @@ def main() -> int:
                     config["control"]["zone_center_x"] * zone_scale,
                     config["control"]["zone_right_x"] * zone_scale,
                 ))
-            if link:
+            if link and not operator_took_over:
                 if decision.state.value == "SAFE_STOP":
                     link.send_rc(config["control"]["steering_pwm_center"], config["control"]["throttle_pwm_stop"])
                 else:
@@ -387,19 +449,23 @@ def main() -> int:
                              decision.target_label or "", decision.target_x,
                              command.steering_pwm, command.throttle_pwm, target_zone,
                              config["control"]["kp"], config["control"]["kd"],
-                             telemetry.heading_deg, telemetry.latitude, telemetry.longitude,
-                             telemetry.speed_mps, telemetry.battery_remaining_pct,
-                             recovery.level, telemetry.hdop,
+                             telemetry.heading_deg, telemetry.speed_mps,
+                             telemetry.battery_remaining_pct, recovery.level,
                              round((now - frame_time) * 1000, 2),
                              round(inference_elapsed * 1000, 2), round(dt * 1000, 2),
                              len(fresh_detections), sum(item.tracked for item in detections),
                              int(mission.photo_taken), decision.reason,
                              "" if decision.distance_m is None else round(decision.distance_m, 2),
                              round(frame_time, 3), round(telemetry.timestamp, 3),
-                             round(sync_offset_ms, 2)])
+                             round(sync_offset_ms, 2),
+                             json.dumps(telemetry.rc_channels),
+                             json.dumps(telemetry.servo_outputs)])
             if decision.state.value == "SAFE_STOP":
                 stop_recorded = True
-            if decision.stop and decision.state.value in ("DONE", "SAFE_STOP"):
+            if args.sitl_replay_actuators and decision.state.value == "SAFE_STOP":
+                break
+            if (decision.stop and decision.state.value in ("DONE", "SAFE_STOP")
+                    and not args.video):
                 break
             if not args.no_display or config["safety"]["save_video"]:
                 zone_scale = frame.shape[1] / config["control"]["frame_width"]
@@ -411,6 +477,8 @@ def main() -> int:
                     speed_mps=telemetry.speed_mps,
                     heading_deg=telemetry.heading_deg,
                     battery_pct=telemetry.battery_remaining_pct,
+                    servo_outputs=telemetry.servo_outputs,
+                    rc_channels=telemetry.rc_channels,
                     inference_ms=inference_elapsed * 1000,
                     loop_ms=dt * 1000,
                     zone=target_zone,
@@ -428,7 +496,7 @@ def main() -> int:
                         video_path = log_dir / (log_path.stem + ".mp4")
                         height, width = frame.shape[:2]
                         writer_fps = getattr(camera_stream, "fps", config["camera"]["fps"])
-                        video_writer = create_h264_mp4_writer(
+                        video_writer = create_mp4_writer(
                             video_path, writer_fps, (width, height))
                     video_writer.write(frame)
                 if not args.no_display:
@@ -441,7 +509,7 @@ def main() -> int:
     finally:
         if interrupted and not stop_recorded:
             log_failsafe("operator interrupt requested stop", time.monotonic())
-        if link:
+        if link and not operator_took_over:
             try:
                 link.send_rc(config["control"]["steering_pwm_center"], config["control"]["throttle_pwm_stop"])
             finally:

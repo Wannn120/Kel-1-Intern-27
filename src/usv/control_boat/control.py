@@ -1,0 +1,120 @@
+from dataclasses import dataclass
+
+from usv.core.types import MissionDecision
+from usv.object_detection.distance import detection_distance_m
+
+
+@dataclass(frozen=True)
+class ActuatorCommand:
+    steering_pwm: int
+    throttle_pwm: int
+
+
+class AdaptiveController:
+    def __init__(self, config: dict):
+        self.control = config["control"]
+        self.speed = config["speed"]
+        self.camera = config.get("camera", {})
+        self.mission = config.get("mission", {})
+        self.previous_error = 0.0
+        self.previous_state = None
+        self.previous_steer = float(self.control["steering_pwm_center"])
+        self.previous_throttle = float(self.control["throttle_pwm_stop"])
+
+    def _target_distance(self, decision: MissionDecision, detections,
+                         frame_width: int) -> float | None:
+        if decision.distance_m is not None and decision.distance_m > 0:
+            return decision.distance_m
+
+        target_labels = {
+            "gate": ("bg", "br"),
+            "bk-pass-right": ("bk",),
+            "be": ("be",),
+        }.get(decision.target_label, ())
+        candidates = [
+            item for item in detections
+            if item.label in target_labels and item.height > 0
+        ]
+        distances = (
+            detection_distance_m(item, frame_width, self.camera, self.mission)
+            for item in candidates
+        )
+        return min((distance for distance in distances if distance is not None),
+                   default=None)
+
+    def compute(self, decision: MissionDecision, detections, frame_shape, dt: float) -> ActuatorCommand:
+        dt = max(0.01, min(dt, 0.25))
+        distance = self._target_distance(decision, detections, frame_shape[1])
+        near_distance = self.control.get("adaptive_near_distance_m", 0.8)
+        far_distance = self.control.get("adaptive_far_distance_m", 4.0)
+        proximity = 0.0
+        if distance is not None and far_distance > near_distance:
+            proximity = max(0.0, min(
+                1.0, (far_distance - distance) / (far_distance - near_distance),
+            ))
+        center = self.control["center_x"] * frame_shape[1] / self.control["frame_width"]
+        if decision.stop:
+            error = 0.0
+        elif decision.target_x is None:
+            # Heading-hold states intentionally have no visual target but still
+            # need a bounded steering bias (for example while passing bk).
+            error = decision.steer_bias
+        else:
+            error = (decision.target_x - center) / max(center, 1.0) + decision.steer_bias
+        derivative = (
+            0.0 if decision.state != self.previous_state
+            else (error - self.previous_error) / dt
+        )
+        steering_gain = 1.0
+        if distance is not None:
+            steering_gain = (
+                self.control.get("far_object_steering_gain", 0.75) * (1 - proximity)
+                + self.control.get("near_object_steering_gain", 1.5) * proximity
+            )
+        delta = (self.control["kp"] * error + self.control["kd"] * derivative) * steering_gain
+        if self.control["steering_inverted"]:
+            delta = -delta
+        steer = self.control["steering_pwm_center"] + self.control.get("steering_pwm_per_error", 250) * delta
+        steer = max(self.control["steering_pwm_min"], min(self.control["steering_pwm_max"], steer))
+
+        state_speeds = {
+            "S1_GATES": self.speed["cruise_pwm"],
+            "S2_APPROACH_BK": self.speed["black_pass_pwm"],
+            "S2_PASS_BK": self.speed["black_pass_pwm"],
+            "S2_ARC_TO_BE": self.speed["arc_pwm"],
+            "SEARCH": self.speed["arc_pwm"],
+            "S3_APPROACH_BE": self.speed["finish_approach_pwm"],
+        }
+        phase_throttle = state_speeds.get(decision.state.value, self.control["throttle_pwm_stop"])
+        throttle = phase_throttle
+        if distance is not None and phase_throttle > self.speed["minimum_pwm"]:
+            throttle = self.speed["minimum_pwm"] + (
+                phase_throttle - self.speed["minimum_pwm"]
+            ) * (1 - proximity)
+        if decision.target_x is None and decision.state.value not in ("S2_PASS_BK", "S2_ARC_TO_BE", "S3_CONTACT_STOP"):
+            throttle = self.control["throttle_pwm_stop"]
+        force_stop = decision.stop or decision.state.value == "S3_CONTACT_STOP" or (
+            decision.target_x is None
+            and decision.state.value not in ("S2_PASS_BK", "S2_ARC_TO_BE", "S3_CONTACT_STOP")
+        )
+        if decision.reason.startswith(("level ", "avoiding ", "bounded initial sweep")):
+            speed_hint = max(0.0, min(1.0, decision.speed_hint))
+            throttle = self.control["throttle_pwm_stop"] + (
+                throttle - self.control["throttle_pwm_stop"]) * speed_hint
+        if force_stop:
+            throttle = self.control["throttle_pwm_stop"]
+
+        max_step = self.control["max_pwm_change_per_s"] * dt
+        steer = max(self.previous_steer - max_step, min(self.previous_steer + max_step, steer))
+        if not force_stop:
+            throttle = max(self.previous_throttle - max_step, min(self.previous_throttle + max_step, throttle))
+            throttle = max(
+                self.speed["minimum_pwm"],
+                min(self.speed["maximum_pwm"], throttle),
+            )
+        else:
+            throttle = self.control["throttle_pwm_stop"]
+        self.previous_error = error
+        self.previous_state = decision.state
+        self.previous_steer, self.previous_throttle = steer, throttle
+        return ActuatorCommand(round(steer), round(throttle))

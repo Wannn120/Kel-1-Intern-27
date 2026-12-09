@@ -1,4 +1,4 @@
-# 12. Tracker Kalman — `src/usv/tracking.py`
+# 12. Tracker Kalman — `src/usv/object_detection/tracking.py`
 
 > Bagian 12 dari 23 · [Daftar isi](README.md)
 
@@ -20,4 +20,4 @@ track per label:
 ---
 
 
-← [Jarak monokular — `src/usv/distance.py`](11-jarak-monokular-src-usv-distance-py.md) · [FSM misi — `src/usv/mission.py`](13-fsm-misi-src-usv-mission-py.md) →
+← [Jarak monokular — `src/usv/object_detection/distance.py`](11-jarak-monokular-src-usv-distance-py.md) · [FSM misi — `src/usv/control_boat/mission.py`](13-fsm-misi-src-usv-mission-py.md) →

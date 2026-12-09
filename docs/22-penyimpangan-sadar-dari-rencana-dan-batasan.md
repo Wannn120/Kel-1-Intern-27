@@ -2,8 +2,10 @@
 
 > Bagian 22 dari 23 · [Daftar isi](README.md)
 
-1. **Layout datar** `src/usv/` alih-alih sub-folder `core/`, `perception/`,
-   dst. Tanggung jawab tetap terpisah per file.
+1. **Pengelompokan paket belum mencakup semua domain**: deteksi visual dan
+   tracking berada di `src/usv/object_detection/`, sedangkan FSM, kendali,
+   dan safety berada di `src/usv/control_boat/`. Modul konfigurasi, hardware,
+   dan integrasi tetap di `src/usv/`.
 2. **Differential thrust tidak dipakai.** Desain kapal adalah Ackermann dengan
    satu servo kemudi dan satu thruster; rencana menyebutnya opsional untuk dua
    thruster.
@@ -20,8 +22,8 @@
    pemulihan stall terbatas, setelah ESC dua arah terbukti.
 7. **Sinkronisasi video–telemetry** berbasis timestamp buffer, bukan sinkronisasi
    hardware; latensi kamera/autopilot tetap harus diukur.
-8. **Dead reckoning** hanya speed/heading terakhir; dapat melenceng karena arus
-   atau slip; bukan pengganti GPS.
+   8. Kapal tidak memiliki GPS, sehingga geofence, pemulihan ke posisi/home, dan
+   dead reckoning tidak diimplementasikan.
 9. **Kontak finish** ditaksir dari geometri box / jarak metrik, bukan sensor kontak.
 10. **Auto-exposure runtime tidak dilakukan**; exposure diatur saat membuka
     kamera, frame silau ditolak, dan `max_rejected_s` memicu SAFE_STOP.
@@ -29,8 +31,9 @@
     rencana; sebelumnya hanya mengirim netral.
 12. **Satu main thread** untuk persepsi/FSM/kontrol (kamera dan MAVLink punya
     thread sendiri), sesuai rencana awal.
-13. **Kecepatan adaptif bukan optimizer waktu finish.** Pengendali menurunkan
-    throttle menurut error, kedekatan objek, confidence, dan state. Tidak ada
+13. **Adaptasi jarak bukan optimizer waktu finish.** Pengendali menyesuaikan
+    throttle dan gain steering menurut estimasi jarak bbox dalam batas yang
+    dikonfigurasi, tetapi tidak mencari kecepatan finish optimal. Tidak ada
     klaim waktu tercepat tanpa perbandingan run yang aman dan setara.
 14. **Validasi hardware belum dilakukan oleh tes unit.** Model referensi Mission
     Planner memakai differential thrust; ia tidak membuktikan dinamika kapal

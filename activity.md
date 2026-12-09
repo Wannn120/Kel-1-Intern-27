@@ -1,7 +1,7 @@
 # Catatan Aktivitas Proyek
 
 Dokumen ini merangkum percakapan dan perubahan penting pada proyek USV sampai
-8 Desember 2026. Rincian implementasi tetap tersedia di `docs/` dan riwayat
+9 Desember 2026. Rincian implementasi tetap tersedia di `docs/` dan riwayat
 kode lengkap dapat dilihat melalui Git.
 
 ## Ringkasan kebutuhan
@@ -91,3 +91,62 @@ Git, serta dokumentasi penggunaan dan pembagian kerja tim.
 Kedua commit tersebut tercatat atas nama akun Git pengguna `Wannn120`.
 Perubahan lokal yang belum di-commit tidak termasuk dalam catatan commit di
 atas; periksa `git status` untuk keadaan worktree terbaru.
+
+## Pembaruan 9 Desember 2026
+
+### Kontak finish dan kontrol adaptif
+
+- Tahap `S3_APPROACH_BE` sekarang tidak menganggap kotak `be` yang besar,
+  menyentuh tepi frame, atau memenuhi ambang jarak sebagai perintah berhenti.
+  Sinyal tersebut hanya menandai bahwa kapal sudah dekat; kapal tetap mengarah
+  ke `be` dan terus maju.
+- Setelah pendekatan dekat, posisi `be` terakhir dipertahankan selama deteksi
+  hilang sementara. Misi selesai dan throttle menjadi netral setelah `be`
+  tidak muncul dalam deteksi fresh selama `finish_lost_frames`. Hilangnya `be`
+  sebelum tahap dekat tidak dianggap finish.
+- Kontrol menggunakan estimasi jarak monokular dari tinggi bounding box.
+  Objek makin dekat menurunkan throttle ke batas `speed.minimum_pwm` dan
+  meningkatkan gain steering; objek jauh memakai PWM dasar tahap dan steering
+  yang lebih lembut. Batas PWM tetap mencegah reverse.
+- Nilai `control.adaptive_near_distance_m`, `adaptive_far_distance_m`,
+  `near_object_steering_gain`, dan `far_object_steering_gain` dapat diatur;
+  konfigurasi memvalidasi urutan jarak dan gain. Estimasi jarak tetap perlu
+  kalibrasi tinggi buoy dan FOV/focal kamera, dan belum mewakili kendali
+  kecepatan m/s tertutup.
+- Dokumentasi FSM, kontrol, konfigurasi, dan panduan operasi diperbarui.
+  Verifikasi: **128 tes lulus** melalui `.\usv.cmd test -q` dan
+  `git diff --check` bersih.
+
+### Shortcut menjalankan tool
+
+- Ditambahkan dispatcher `scripts/usv_cli.py`, `scripts/usv.sh`, dan pintasan
+  Windows root `usv.cmd`. Nama tool singkat: `run`, `replay`, `dummy`,
+  `sitl`, `live`, `check`, `record`, `hsv`, `tune`, dan `test`.
+- Contoh Windows: `.\usv.cmd sitl --enable-actuators` atau
+  `.\usv.cmd replay --video video\lintasan.mp4 --save-video`.
+  Contoh Linux: `scripts/usv.sh replay --video video/lintasan.mp4 --save-video`.
+- PowerShell script launcher awal terhalang execution policy lokal; diganti
+  dengan `.cmd` + dispatcher Python tanpa mengubah policy sistem. Launcher
+  mengatur `PYTHONPATH` dan meneruskan opsi ke tool asal; flag
+  `--enable-actuators`, preflight, serta prompt operator tetap diperlukan.
+  Launcher tidak ARM otomatis dan runner replay aktuator tetap dibatasi ke
+  SITL sesuai aturan tool.
+- README dan dokumentasi cara menjalankan tools diperbarui agar memakai alias
+  singkat tersebut.
+- Launcher Windows teruji di PowerShell/CMD, termasuk penerusan help replay
+  dan SITL, serta eksekusi seluruh tes. Launcher Linux disediakan; Bash tidak
+  tersedia di lingkungan Windows ini sehingga belum diuji di sini.
+
+### Git dan publikasi
+
+- Perubahan refactor paket `src/usv`, tes, konfigurasi, dan dokumentasi
+  dipublikasikan sebagai satu keadaan terintegrasi pada branch `main`.
+- Hanya `main` yang diperbarui untuk integrasi ini. Branch remote
+  `feature/*`, `feature/plan-alignment`, `feature/recovery`, dan
+  `missionPlanner` tidak ditimpa atau disamakan massal dengan `main`;
+  tidak ada force-push.
+- Commit menggunakan identitas lokal Git repository yang sudah terkonfigurasi
+  untuk akun `Wannn120` (`ridwansuryapamuji@gmail.com`), bukan identitas
+  kontributor lain. Cache Python diabaikan Git; model, video sumber, folder
+  output, dan folder referensi lokal tidak ikut ditambahkan tanpa kebutuhan
+  eksplisit.

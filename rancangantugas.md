@@ -21,9 +21,9 @@ tidak ada anggota yang mengerjakan langsung di `main`.
 
 | Anggota | Fokus | Branch | File utama |
 |---|---|---|---|
-| Orang 1 | Persepsi objek dan tracking | `team/orang-1-perception` | `src/usv/perception.py`, `src/usv/color_perception.py`, `src/usv/tracking.py`, `src/usv/zones.py` |
-| Orang 2 | Navigasi misi dan kendali kapal | `team/orang-2-navigation` | `src/usv/mission.py`, `src/usv/control.py`, `src/usv/distance.py`, `src/usv/geo.py` |
-| Orang 3 | Safety, integrasi perangkat, konfigurasi, HUD/tools, dan dokumentasi | `team/orang-3-integration` | `src/usv/safety.py`, `src/usv/main.py`, `src/usv/hardware.py`, `src/usv/ports.py`, `src/usv/config.py`, `src/usv/overlay.py`, `config/`, `tools/`, `docs/`, `README.md` |
+| Orang 1 | Deteksi objek dan tracking | `team/orang-1-perception` | `src/usv/object_detection/` |
+| Orang 2 | Navigasi misi dan kendali kapal | `team/orang-2-navigation` | `src/usv/control_boat/`, `src/usv/object_detection/distance.py` |
+| Orang 3 | Integrasi perangkat, konfigurasi, HUD/tools, dan dokumentasi | `team/orang-3-integration` | `src/usv/main.py`, `src/usv/hardware/`, `src/usv/core/config.py`, `src/usv/visualization/`, `src/usv/tools/`, `config/`, `docs/`, `README.md` |
 
 Tes mengikuti area kodenya: Orang 1 mengutamakan tes perception/tracking,
 Orang 2 tes mission/control/distance, dan Orang 3 tes config/main/MAVLink/
@@ -77,28 +77,27 @@ diedit sesuai area pemilik; jangan mengubah tes area lain tanpa koordinasi.
 Jalankan dari root repository. Pada Windows PowerShell:
 
 ```powershell
-$env:PYTHONPATH = "src"
-python -m pytest -q
+.\usv.cmd test -q
 ```
 
 Tes terarah sebelum tes lengkap:
 
 ```powershell
 # Orang 1
-python -m pytest -q tests/test_perception.py tests/test_color_perception_zones.py
+.\usv.cmd test -q tests/test_perception.py tests/test_color_perception_zones.py
 
 # Orang 2
-python -m pytest -q tests/test_mission.py tests/test_control.py tests/test_distance.py
+.\usv.cmd test -q tests/test_mission.py tests/test_control.py tests/test_distance.py
 
 # Orang 3
-python -m pytest -q tests/test_config.py tests/test_main.py tests/test_mavlink_service.py tests/test_ports.py tests/test_tracking_safety.py
+.\usv.cmd test -q tests/test_config.py tests/test_main.py tests/test_mavlink_service.py tests/test_ports.py tests/test_tracking_safety.py
 ```
 
 Setelah unit test lulus, jalankan replay offline (tidak mengontrol aktuator).
 Perintah ini menggunakan model OpenVINO yang sudah ada di repository:
 
 ```powershell
-python tools\replay_sim.py --video video\lintasan.mp4 --backend openvino --output output\replay-orang-N --save-video
+.\usv.cmd replay --video video\lintasan.mp4 --backend openvino --output output\replay-orang-N --save-video
 ```
 
 Ganti `N` dengan nomor anggota. Periksa `summary.json`, `transitions.csv`,
@@ -107,7 +106,7 @@ terhitung sesuai rekaman, foto `sy` harus sesuai kondisi, dan misi harus
 mencapai state akhir yang diharapkan. Untuk preview interaktif, tambahkan
 `--display`. Jangan commit file di `output/`.
 
-Sebelum merge, ketua/integrator menjalankan `python -m pytest -q` pada branch
+Sebelum merge, ketua/integrator menjalankan `.\usv.cmd test -q` pada branch
 integrasi. SITL Mission Planner, bench, dan uji air dilakukan terpisah dengan
 operator; jangan menganggap replay sebagai pengganti pengujian tersebut.
 
@@ -172,8 +171,7 @@ git pull --ff-only origin nama-branch-kamu
 ### 4. Periksa perubahan, tes, lalu commit
 
 ```powershell
-$env:PYTHONPATH = "src"
-python -m pytest -q
+.\usv.cmd test -q
 git status --short
 git diff
 ```

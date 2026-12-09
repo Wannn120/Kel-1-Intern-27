@@ -32,9 +32,10 @@ terminal setiap frame.
 3. **Muat konfigurasi** (`load_config`) lalu terapkan override CLI (`--backend`,
    `--connection`, profil `--sitl`).
 4. **Mode `--check-connection`**: buka `MavlinkLink`, verifikasi heartbeat
-   (khusus `--sitl`: autopilot ID 3 + tipe Rover/Boat), cetak autopilot, GPS,
-   baterai, channel RC input, dan servo output; lalu tutup dan keluar. Tidak
-   mengirim RC override.
+   (khusus `--sitl`: autopilot ID 3 + tipe Rover/Boat), dan baca mapping
+   `SERVO1_FUNCTION=73` / `SERVO3_FUNCTION=74`; cetak autopilot, baterai,
+   channel RC input, dan servo output; lalu tutup dan keluar. Tidak mengirim
+   RC override atau menulis parameter.
 5. **Siapkan sumber frame**: `cv2.VideoCapture` untuk video, atau `open_camera`
    + `LatestFrameCamera` (dengan reconnect) untuk kamera langsung.
 6. **Siapkan detektor**: `OpenVinoDetector` atau `HSVColorDetector` sesuai backend.
@@ -42,10 +43,9 @@ terminal setiap frame.
 8. **Bangun objek**: `MissionController`, `AdaptiveController`, `ObjectTracker`,
    `SafetyMonitor`.
 9. **Bila aktuator aktif**:
-   - buka `MavlinkLink`, verifikasi SITL bila perlu,
+   - buka `MavlinkLink`, verifikasi SITL dan mapping output servo (read-only),
    - loop preflight (`safety.check_preflight`) sampai lulus atau timeout,
    - prompt operator (kecuali `--start` atau `require_operator_start: false`),
-   - `safety.establish_home` dari GPS aktual,
    - `link.start_background(...)` untuk service MAVLink 10 Hz.
 10. **`mission.start()`**, tandai hasil preflight berhasil dengan
     `mission.mark_preflight(True, "")`, lalu buka CSV log
@@ -67,11 +67,10 @@ terminal setiap frame.
 6. `tracker.update(fresh_detections)` → deteksi halus + coasting.
 7. `telemetry_now = link.poll_telemetry()`; pilih snapshot terdekat dengan
    `frame_time` lewat `link.telemetry_at(frame_time)` → `telemetry` + `sync_offset_ms`.
-8. `position` (GPS/dead reckoning) dan `gps_position` (GPS segar saja) dari safety.
 9. `decision = mission.step(...)`.
 10. Bila heartbeat hilang: cetak, `link.reconnect()`; gagal → SAFE_STOP.
 11. `safety.check_runtime(telemetry_now)` → SAFE_STOP bila manual override,
-    baterai rendah/basi, atau geofence.
+    baterai rendah/basi, atau keadaan runtime lain.
 12. Bila `manual_override_active` → `link.hand_over_control()` (lepas RC ke pilot).
 13. `safety.recover(...)` → aksi recovery berjenjang.
 14. `safety.avoid_obstacle(...)` → koreksi menjauh terbatas / SAFE_STOP.
@@ -96,4 +95,4 @@ menulis satu baris CSV SAFE_STOP, dan menandai `stop_recorded` agar tidak dobel.
 ---
 
 
-← [Peta sistem dan dependensi](01-peta-sistem-dan-dependensi.md) · [Tipe data dasar — `src/usv/types.py`](03-tipe-data-dasar-src-usv-types-py.md) →
+← [Peta sistem dan dependensi](01-peta-sistem-dan-dependensi.md) · [Tipe data dasar — `src/usv/core/types.py`](03-tipe-data-dasar-src-usv-types-py.md) →

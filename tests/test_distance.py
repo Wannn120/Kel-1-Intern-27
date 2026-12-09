@@ -1,9 +1,9 @@
 import numpy as np
 
-from usv.distance import (detection_distance_m, detection_distances,
-                          estimate_distance_m, focal_length_px)
-from usv.mission import MissionController
-from usv.types import Detection
+from usv.control_boat.mission import MissionController
+from usv.object_detection.distance import (detection_distance_m, detection_distances,
+                                           estimate_distance_m, focal_length_px)
+from usv.core.types import Detection
 
 
 def mission_config():
@@ -18,7 +18,7 @@ def mission_config():
                     "black_arc_steer_bias": -0.25, "black_heading_hold_gain": 0.35,
                     "arc_search_heading_deg": 120, "search_timeout_s": 8,
                     "search_sweep_period_s": 2, "search_sweep_fraction": 0.25,
-                    "blue_confirm_frames": 2, "finish_push_s": 1,
+                    "blue_confirm_frames": 2,
                     "finish_area_ratio": 0.9, "finish_bottom_margin_ratio": 0.01,
                     "finish_lost_frames": 3, "square_margin_px": 12,
                     "square_min_area_ratio": 0.006, "square_max_aspect_error": 0.35,

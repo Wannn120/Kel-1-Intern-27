@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from usv import perception
-from usv.perception import OpenVinoDetector
+from usv.object_detection import perception
+from usv.object_detection.perception import OpenVinoDetector
 
 
 class FakeTensor:

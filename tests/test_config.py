@@ -1,4 +1,4 @@
-from usv.config import apply_sitl_profile, load_config
+from usv.core.config import apply_sitl_profile, load_config
 
 
 def test_sitl_profile_selects_reference_tcp_port_without_persisting_default():
@@ -19,10 +19,15 @@ def test_default_config_loads_split_hsv_and_failsafe_files():
     assert "be" in config["hsv"]["ranges"]
     assert config["safety"]["coast_s"] == 0.5
     assert config["safety"]["obstacle_avoid_s"] == 2.0
+    assert config["safety"]["no_buoy_timeout_s"] == 10.0
 
 
 def test_default_config_includes_distance_sync_and_reverse_options():
     config = load_config()
+    assert config["perception"]["backend"] == "openvino"
+    assert config["camera"]["width"] == config["camera"]["height"] == 511
+    assert config["control"]["frame_width"] == config["control"]["frame_height"] == 511
+    assert 0 <= config["perception"]["hsv_refinement_iou"] <= 1
     assert config["model"]["confidence"] == 0.10
     assert config["model"]["nms_iou"] == 0.70
     assert config["camera"]["horizontal_fov_deg"] > 0
@@ -46,6 +51,49 @@ def test_black_confirmation_frame_settings_must_be_positive_integers(tmp_path):
 
     with pytest.raises(ValueError, match="black_exit_confirm_frames"):
         load_config(config_path)
+
+
+def test_forward_pwm_envelope_cannot_cross_throttle_neutral(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["control"]["throttle_pwm_min"] = 1400
+    config["speed"]["minimum_pwm"] = 1490
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="at or above throttle neutral"):
+        load_config(config_path)
+
+
+def test_adaptive_distance_thresholds_must_be_ordered(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["control"]["adaptive_near_distance_m"] = 4.0
+    config["control"]["adaptive_far_distance_m"] = 4.0
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="adaptive distance thresholds"):
+        load_config(config_path)
+
+
+def test_near_object_steering_gain_must_be_stronger_than_far_gain(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["control"]["near_object_steering_gain"] = 0.5
+    config["control"]["far_object_steering_gain"] = 0.75
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="near_object_steering_gain must exceed"):
+        load_config(config_path)
+
 
 def test_overlay_files_override_base_config(tmp_path):
     import yaml
