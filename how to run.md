@@ -67,7 +67,7 @@ Argumen setelah alias diteruskan ke tool tersebut. Contoh:
 .\usv.cmd replay --video .\video\lintasan.mp4 --output .\output\replay --save-video
 
 # Preview replay dengan backend HSV
-.\usv.cmd replay --video .\video\lintasan.mp4 --backend hsv --display
+.\usv.cmd replay --video .\video\lintasan.mp4 --backend openvino --display
 
 # Replay contoh dengan output dan preview
 .\usv.cmd dummy
