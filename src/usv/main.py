@@ -62,6 +62,13 @@ def _update_control_overrun_streak(elapsed_s: float, period_s: float,
     return current_streak + 1 if elapsed_s > period_s * 1.5 else 0
 
 
+def _control_overrun_duration_s(
+    cycle_elapsed_s: float, frame_age_s: float, frame_clocked: bool,
+) -> float:
+    """Exclude media-clock pacing from SITL's per-frame processing budget."""
+    return frame_age_s if frame_clocked else cycle_elapsed_s
+
+
 def _wait_for_control_cycle(next_control_at: float, control_period_s: float,
                             frame_clocked: bool) -> float:
     """Wait for control deadlines unless the video stream already paces replay."""
@@ -599,7 +606,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             # Monitor tiga siklus lambat berurutan; satu spike saja tidak langsung stop.
             consecutive_control_overruns = _update_control_overrun_streak(
-                dt, control_period_s, consecutive_control_overruns,
+                _control_overrun_duration_s(
+                    dt,
+                    now - frame_time,
+                    frame_clocked=args.sitl_replay_actuators,
+                ),
+                control_period_s,
+                consecutive_control_overruns,
             )
             if args.enable_actuators and consecutive_control_overruns >= 3:
                 reason = (

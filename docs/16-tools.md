@@ -120,10 +120,12 @@ kontrol tidak menambahkan jeda kedua untuk periode yang sama.
 Pada SITL, FSM dan recovery memakai waktu media video, `dt` kontrol tetap, dan
 tidak memakai heading live sebagai masukan kendali; overrun, heartbeat, baterai,
 serta umur frame tetap dipantau dengan waktu nyata untuk keselamatan. Replay
-offline menjalankan simulasi secepat mungkin tanpa aktuator; SITL berjalan
-real-time. Bila inferensi tidak mampu mempertahankan laju sumber selama tiga
-siklus berturut-turut, proteksi overrun tetap menghentikan misi dengan
-`SAFE_STOP`, bukan melewatkan frame diam-diam.
+offline menjalankan simulasi secepat mungkin tanpa aktuator. SITL mengikuti
+clock media saat mampu; bila pemrosesan tertinggal, semua frame tetap diproses
+dan replay berjalan lebih lambat dari waktu nyata. Watchdog mengukur waktu
+pemrosesan sejak frame diterima, bukan jeda pacing antar-frame; tiga frame
+berturut-turut yang memerlukan lebih dari 1,5 periode kontrol memicu
+`SAFE_STOP`. Timeout frame dan watchdog heartbeat tetap aktif.
 Dengan video, model/backend, konfigurasi, dan hasil deteksi yang sama, kontrol
 memakai setiap frame dan langkah waktu media tetap; perbedaan kecepatan inferensi
 perangkat tidak mengubah indeks frame yang diproses selama runtime mampu

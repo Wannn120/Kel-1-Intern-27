@@ -7,6 +7,7 @@ from usv.main import (
     _record_preflight_abort,
     _sitl_replay_mode_error,
     _camera_navigation_telemetry,
+    _control_overrun_duration_s,
     _start_arm_state_error,
     _update_control_overrun_streak,
     _wait_for_control_cycle,
@@ -72,6 +73,22 @@ def test_control_loop_overrun_requires_three_consecutive_missed_budgets():
     streak = _update_control_overrun_streak(0.17, period, streak)
     assert streak == 2
     assert _update_control_overrun_streak(0.16, period, streak) == 3
+
+
+def test_sitl_overrun_budget_excludes_video_frame_pacing():
+    assert _control_overrun_duration_s(
+        cycle_elapsed_s=0.12,
+        frame_age_s=0.028,
+        frame_clocked=True,
+    ) == pytest.approx(0.028)
+
+
+def test_live_overrun_budget_keeps_wall_clock_cycle_duration():
+    assert _control_overrun_duration_s(
+        cycle_elapsed_s=0.12,
+        frame_age_s=0.028,
+        frame_clocked=False,
+    ) == pytest.approx(0.12)
 
 
 def test_frame_clocked_replay_does_not_add_a_second_control_wait(monkeypatch):

@@ -213,8 +213,11 @@ Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
   keterlambatan loop; bandingkan kolom `state`, `reason`, `inference_ms`,
   `loop_ms`, dan `frame_age_ms` pada `output/logs/run_*.csv`. Loop kontrol
   kamera live berjalan pada 15 Hz secara default. Replay SITL memakai FPS video
-  sumber (sekitar 29.97 Hz untuk `lintasan.mp4`); jika PC tidak sanggup menjaga
-  ritme, tiga overrun berturut-turut saat aktuator aktif akan menghentikan misi.
+  sumber (sekitar 29.97 Hz untuk `lintasan.mp4`). Watchdog replay mengukur waktu
+  pemrosesan setiap frame tanpa menghitung jeda pacing atau startup; tiga frame
+  berturut-turut yang melebihi 1,5 periode kontrol memicu `SAFE_STOP`. Jika
+  PC tertinggal, frame tidak dibuang dan replay berjalan lebih lambat dari
+  waktu nyata. Timeout umur frame dan heartbeat tetap aktif.
 - Setelah benchmark video, uji kamera NUC tanpa aktuator:
   `.\usv.cmd run --camera 0 --dry-run --no-display`. Ini menguji jalur live
   kamera/model, tetapi bukan pengganti bench test dan uji air bertahap.
