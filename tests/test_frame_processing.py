@@ -1,7 +1,10 @@
 import numpy as np
 import pytest
 
-from usv.hardware.devices import VideoFileFrames, frame_content_rect, resize_frame
+from usv.hardware.devices import (
+    VideoFileFrames, effective_sample_rate, frame_content_rect, resize_frame,
+    sampled_frame_index,
+)
 
 
 def test_resize_frame_returns_configured_square_dimensions():
@@ -203,6 +206,66 @@ def test_video_replay_drops_late_frames_to_keep_media_clock(monkeypatch):
     assert capture.grabbed == 2
     assert abs(next_time - 0.1) < 1e-9
     assert abs(clock.now - 0.1) < 1e-9
+
+
+def test_sitl_video_sampling_uses_fixed_frame_indices_when_processing_is_slow(monkeypatch):
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, duration):
+            self.now += duration
+
+    class Capture:
+        def __init__(self):
+            self.index = 0
+            self.grabbed = 0
+
+        def get(self, _property):
+            return 30.0
+
+        def set(self, _property, value):
+            self.index = int(value)
+            return True
+
+        def grab(self):
+            self.index += 1
+            self.grabbed += 1
+            return True
+
+        def read(self):
+            frame = np.full((1, 1, 3), self.index, dtype=np.uint8)
+            self.index += 1
+            return True, frame
+
+        def release(self):
+            pass
+
+    clock = FakeClock()
+    monkeypatch.setattr("usv.hardware.devices.time", clock)
+    capture = Capture()
+    stream = VideoFileFrames(capture, fallback_fps=30, sample_rate_hz=10)
+
+    ok, first, _ = stream.read(0.1)
+    clock.now += 0.4
+    ok_next, second, _ = stream.read(0.1)
+
+    assert ok and ok_next
+    assert int(first[0, 0, 0]) == 0
+    assert int(second[0, 0, 0]) == 3
+    assert capture.grabbed == 2
+    assert stream.media_time_s == pytest.approx(3 / 30)
+
+
+def test_fixed_rate_sampling_selects_same_indices_for_all_runtimes():
+    assert effective_sample_rate(source_fps=5, requested_rate_hz=10) == 5
+    assert effective_sample_rate(source_fps=29.97, requested_rate_hz=10) == 10
+    assert [
+        sampled_frame_index(sample, source_fps=29.97, sample_rate_hz=10)
+        for sample in range(5)
+    ] == [0, 3, 6, 9, 12]
 
 
 @pytest.mark.parametrize(("width", "height"), [(0, 511), (511, 0), (-1, 511)])

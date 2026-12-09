@@ -34,7 +34,7 @@ Dataclass: `RecoveryAction(target_x, speed_hint, stop, level, reason)` dan
 | Level | Waktu sejak visual terakhir | Aksi |
 | --- | --- | --- |
 | 1 | ≤ `coast_s` | coasting target terakhir, throttle 0.35 |
-| 2 | ≤ `hold_s` | heading hold (atau tahan bearing terakhir bila tanpa kompas) |
+| 2 | ≤ `hold_s` | tahan bearing visual terakhir; runtime tidak memberi heading ke recovery |
 | 3 | ≤ `search_s` | sweep terbatas dari sisi terakhir terlihat |
 | 4 | Reserved kompatibilitas | Tidak dipakai; kapal tidak memiliki navigasi posisi |
 | 5 | > `search_s`, atau target tahap tidak muncul sebelum timeout awal | SAFE_STOP |

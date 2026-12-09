@@ -41,9 +41,9 @@ Pixhawk → heading/speed/battery/heartbeat → mission dan safety
 
 Dalam siklus frame, target visual berasal dari geometri objek pada gambar
 (titik tengah pasangan gate, jalur aman `bk`, waypoint kiri, atau pusat `be`).
-Pengendali menghitung error horizontal terhadap pusat frame; heading dari
-telemetry dipakai pada mode heading hold bila tersedia. HUD menggambar target
-untuk operator, tetapi garis target bukan heading kompas kapal.
+Pengendali menghitung error horizontal terhadap pusat frame. Heading telemetry
+tidak diteruskan ke FSM/recovery; HUD dapat menampilkannya hanya untuk diagnostik.
+Garis target bukan heading kompas kapal.
 
 PWM dasar throttle dipilih per tahap misi lalu disesuaikan dengan jarak dari
 bounding box: objek dekat menurunkan throttle dan meningkatkan gain steering.

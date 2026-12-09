@@ -76,17 +76,17 @@ dibandingkan dengan steering/throttle yang diminta. Tidak menerima endpoint
 remote atau Pixhawk fisik.
 
 Replay adalah open-loop: pose dan heading SITL bukan hasil dari frame video.
-Deteksi dan urutan target video menentukan target jalur. Video tetap berjalan
-saat busur; target kiri membatasi belokan awal hingga `mission.arc_search_heading_deg`.
-Begitu `be` terlihat, kemudi langsung mengikuti pusat `be`, lalu FSM berpindah
-ke pendekatan finish setelah konfirmasi deteksi.
+Deteksi dan urutan target video menentukan target jalur. Heading MAVLink
+dibuang dari input FSM dan recovery, sama seperti pada kamera live; waypoint
+kiri visual dan batas waktu membatasi pencarian. Begitu `be` terlihat, kemudi
+langsung mengikuti pusat `be`, lalu FSM berpindah ke pendekatan finish setelah
+konfirmasi deteksi.
 Fase pass buoy hitam baru dianggap selesai setelah deteksi aktual (bukan
 tracker prediction atau dropout) berada di kiri garis keluar selama beberapa
 frame berturut-turut. Hal ini mencegah dropout singkat memicu belokan busur
 terlalu awal.
-Jika heading busur mencapai batas tanpa `be`, sistem masuk SEARCH dan menahan
-haluan terakhir sambil video terus diproses; tanpa telemetry heading, sistem
-melaju lurus selama pencarian terbatas, bukan terus berputar.
+Jika batas waktu busur tercapai tanpa `be`, sistem masuk SEARCH dan melaju
+lurus dengan throttle rendah selama pencarian terbatas, bukan terus berputar.
 PWM dasar throttle ditentukan per tahap, lalu estimasi jarak bounding box
 menurunkan kecepatan saat objek dekat; gain steering juga meningkat pada jarak
 dekat. Adaptasi dibatasi dan tidak pernah memerintah PWM di bawah netral.
@@ -95,19 +95,43 @@ SAFE_STOP mengakhiri replay segera agar frame sisa tidak terlihat seperti misi m
 Jejak posisi pada peta Mission Planner tetap bukan representasi koordinat
 jalur pada video.
 
-Sebelum replay, runner membaca `SERVO1_FUNCTION` dan `SERVO3_FUNCTION`.
-Pasangan yang didukung ialah `26/70` (kemudi dan throttle terpisah) serta
-`73/74` (throttle kiri/kanan diferensial). Mapping campuran atau tidak dikenal
-ditolak sebelum RC override dikirim; pemeriksaan ini read-only.
+Sebelum ARM, runner membaca profil ArduRover `motorboat`: `FRAME_CLASS`,
+pemetaan RC, fungsi dan kalibrasi servo/RC, serta parameter tide/wind/wave.
+Profil ini memakai `SERVO1_FUNCTION=26` untuk steering dan
+`SERVO3_FUNCTION=70` untuk throttle. Pasangan `73/74` adalah profil
+`motorboat-skid` dua-thruster yang berbeda dan ditolak di konfigurasi ini;
+pemeriksaan ini read-only. Replay juga mensyaratkan ArduRover `MANUAL`
+(`custom_mode=0`); kecepatan awal ditampilkan sebagai diagnostik dan tidak
+membatasi start replay. Tidak ada heading kompas referensi yang diperlukan;
+arahkan kapal manual ke arena. Samakan home
+dan reset/load parameter defaults model bila ingin membandingkan lintasan peta.
+Jika SITL lokal sudah ARM saat
+preflight, replay melanjutkan tanpa mengirim perintah ARM baru; akhir replay
+tetap meminta DISARM otomatis.
 
-Replay waktu nyata memproses keputusan kontrol pada 10 Hz yang sama untuk
-setiap perangkat, mengikuti FPS media dan melewati frame yang tertinggal bila
-inferensi lebih lambat dari video. Jika perangkat beraktuator melewatkan budget
-kontrol selama tiga siklus berturut-turut, sistem masuk `SAFE_STOP`, bukan
-meneruskan kendali dengan tempo yang berbeda. Untuk analisis offline semua
-frame, gunakan tool `replay`. Default OpenVINO-only menghindari biaya HSV di
-setiap frame. Jika uji misi masuk SAFE_STOP, replay MP tetap menampilkan dan
-merekam seluruh berkas video dengan kendali netral setelah stop. Saat box `be`
+Replay offline dan replay SITL sama-sama mengambil indeks frame tetap pada laju
+kontrol (default 15 Hz) dan memakai pemeriksaan buoy-visibility serta recovery
+visual yang sama. Pada SITL, FSM dan recovery memakai waktu media video, `dt`
+kontrol tetap, dan tidak memakai heading live sebagai masukan kendali; overrun,
+heartbeat, baterai, serta umur frame tetap dipantau dengan waktu nyata untuk
+keselamatan. Replay offline menjalankan simulasi secepat mungkin tanpa aktuator;
+SITL berjalan real-time.
+Dengan video, model/backend, konfigurasi, dan hasil deteksi yang sama, kontrol
+memakai langkah waktu tetap dan menghasilkan urutan perintah yang sama;
+perbedaan kecepatan inferensi perangkat tidak mengubah indeks frame replay.
+Lintasan fisik di peta tetap bergantung pada kondisi awal, kalibrasi servo/ESC,
+firmware, dan fisika SITL, sehingga tidak dijanjikan identik.
+`--all-frames` menonaktifkan sampling 15 Hz untuk analisis setiap frame dan
+bukan pembanding SITL. Jika perangkat beraktuator melewatkan budget kontrol
+selama tiga siklus berturut-turut, sistem masuk `SAFE_STOP`. State dan alasan
+visual serta urutan perintah menjadi konsisten selama video, model, backend,
+dan hasil deteksi sama. Jejak fisik/peta tetap tidak bisa dijamin identik antar
+perangkat: lokasi home, firmware SITL, versi runtime/model, dan respons fisika
+simulator juga harus disamakan. Default OpenVINO-only menghindari biaya HSV di
+setiap frame. Pada
+replay SITL, EOF, `SAFE_STOP`, atau akhir proses mengirim neutral lalu meminta
+DISARM dan menunggu konfirmasi; bila konfirmasi gagal, periksa status Mission
+Planner secara manual. Saat box `be`
 box besar menandai pendekatan dekat tetapi kapal terus bergerak; setelah `be`
 hilang dari deteksi fresh selama ambang miss, aktuator menjadi netral.
 

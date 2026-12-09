@@ -1,10 +1,28 @@
 # USV Mission Control
 
-Implementasi sistem kapal Ackermann berdasarkan rancangan pada `docs/PerencanaanProjek.md`. Persepsi default memakai model YOLO26n OpenVINO; tersedia juga backend HSV klasik dengan rentang terpisah di `config/hsv_ranges.yaml`. FSM mengatur tiga gate (pasangan terdekat), buoy hitam dengan heading hold, busur kiri, pencarian finish terbatas (`SEARCH`), foto SquareYellow, dan kontak buoy finish; pengendali PD menghasilkan steering dan throttle adaptif. Kalman tracker multi-objek per kelas, telemetry/preflight, recovery berjenjang, watchdog frame, reconnect kamera, reconnect MAVLink terbatas, obstacle avoidance terbatas, penolakan frame silau, estimasi jarak monokular opsional, sinkronisasi frame-telemetry, logging performa + transition log, recorder, replay tanpa aktuator, dan HUD beranotasi (garis tengah, garis error kiri/kanan, target + error piksel, box + jarak, FPS, state, PWM, kecepatan) untuk kamera live maupun video uji tersedia. Kapal tidak memakai GPS; navigasi berbasis kamera dan heading telemetry. MAVLink RC override hanya digunakan setelah diaktifkan secara eksplisit.
+Implementasi sistem kapal Ackermann berdasarkan rancangan pada `docs/PerencanaanProjek.md`. Persepsi default memakai model YOLO26n OpenVINO; tersedia juga backend HSV klasik dengan rentang terpisah di `config/hsv_ranges.yaml`. FSM mengatur tiga gate (pasangan terdekat), buoy hitam, busur kiri, pencarian finish terbatas (`SEARCH`), foto SquareYellow, dan kontak buoy finish; pengendali PD menghasilkan steering dan throttle adaptif. Kalman tracker multi-objek per kelas, telemetry/preflight, recovery berjenjang, watchdog frame, reconnect kamera, reconnect MAVLink terbatas, obstacle avoidance terbatas, penolakan frame silau, estimasi jarak monokular opsional, sinkronisasi frame-telemetry, logging performa + transition log, recorder, replay tanpa aktuator, dan HUD beranotasi (garis tengah, garis error kiri/kanan, target + error piksel, box + jarak, FPS, state, PWM, kecepatan) untuk kamera live maupun video uji tersedia. Kapal tidak memakai GPS; navigasi runtime hanya memakai kamera. Heading MAVLink hanya informasi diagnostik, bukan input kendali. MAVLink RC override hanya digunakan setelah diaktifkan secara eksplisit.
 
 ## Keselamatan dan status
 
-Mode default adalah dry-run; autopilot mode tidak diubah. Pemeriksaan `--check-connection` hanya membaca heartbeat, autopilot ID, channel input, dan output servo. Aktuator terkunci sampai RC mapping dan PWM aktual diverifikasi lalu `mavlink.mapping_confirmed: true` diatur eksplisit. Setelah itu, `--enable-actuators` meminta preflight kamera/MAVLink/baterai dan konfirmasi operator; Enter meminta ARM dan aplikasi menunggu konfirmasi autopilot sebelum memulai. DISARM hanya diminta otomatis saat misi mencapai `DONE`; SAFE_STOP, error, dan takeover yang terdeteksi lewat channel RC tidak memicu DISARM. Tanpa konfigurasi channel takeover, aplikasi tidak dapat mendeteksi pilot mengambil alih. Output dikirim 10 Hz; jika perintah basi lebih dari 0,5 detik, ia kembali netral. Jika heartbeat hilang saat misi, perintah dihentikan, reconnect MAVLink dicoba terbatas, lalu sistem masuk SAFE_STOP bila gagal. Deteksi stall berbasis sensor khusus dinonaktifkan sampai sensor yang dapat dipercaya tersedia; pulsa reverse hanya dikirim bila `control.reverse_enabled` diaktifkan setelah ESC/thruster dua arah terbukti. Operator harus memegang RC. Nilai PWM default hanyalah titik awal; kalibrasikan kanal dan aktuator di bench.
+Mode default adalah dry-run; autopilot mode tidak diubah pada operasi umum.
+Pemeriksaan `--check-connection` hanya membaca heartbeat, autopilot ID, channel
+input, dan output servo. Aktuator terkunci sampai RC mapping dan PWM aktual
+diverifikasi lalu `mavlink.mapping_confirmed: true` diatur eksplisit. Setelah
+itu, `--enable-actuators` meminta preflight kamera/MAVLink/baterai dan konfirmasi
+operator; Enter meminta ARM dan aplikasi menunggu konfirmasi autopilot sebelum
+memulai. Pada operasi biasa, DISARM otomatis diminta saat misi mencapai `DONE`.
+Replay video SITL lokal juga mengirim neutral lalu meminta DISARM saat proses
+berakhir, termasuk EOF dan `SAFE_STOP`, kecuali kontrol sudah dilepas karena
+takeover; kegagalan konfirmasi dilaporkan agar operator memeriksa Mission
+Planner. Operasi kapal fisik tetap tidak otomatis DISARM saat SAFE_STOP/error.
+Tanpa konfigurasi channel takeover, aplikasi tidak dapat mendeteksi pilot
+mengambil alih. Output dikirim 15 Hz; jika perintah basi lebih dari 0,5 detik,
+ia kembali netral. Jika heartbeat hilang saat misi, perintah dihentikan,
+reconnect MAVLink dicoba terbatas, lalu sistem masuk SAFE_STOP bila gagal.
+Deteksi stall berbasis sensor khusus dinonaktifkan sampai sensor yang dapat
+dipercaya tersedia; pulsa reverse hanya dikirim bila `control.reverse_enabled`
+diaktifkan setelah ESC/thruster dua arah terbukti. Operator harus memegang RC.
+Nilai PWM default hanyalah titik awal; kalibrasikan kanal dan aktuator di bench.
 
 ## Setup
 
@@ -72,9 +90,13 @@ ArduRover SITL lokal saja:
 
 Mode replay tersebut mengirim command open-loop ke SITL `tcp:127.0.0.1:5762`
 saja; preview, video, dan CSV menampilkan RC command serta output servo yang
-dilaporkan autopilot. Ini dapat memeriksa koneksi/routing/mapping/output SITL,
-bukan validasi kendali closed-loop atau uji kapal fisik. Jangan sambungkan ke
-Pixhawk kapal.
+dilaporkan autopilot. Replay memakai profil ArduRover `motorboat`
+(`SERVO1_FUNCTION=26` steering, `SERVO3_FUNCTION=70` throttle), memeriksa
+parameter profil dan keadaan awal heading/kecepatan, memakai clock media serta
+`dt` kontrol tetap, dan mengabaikan heading live untuk keputusan navigasi. Ini
+membantu menyamakan urutan command, bukan menjamin kendali closed-loop atau
+lintasan peta identik antarversi/perangkat. Samakan firmware,
+parameter fisika, home, video, dan model. Jangan sambungkan ke Pixhawk kapal.
 
 Dokumentasi setup, alur setiap modul, port, tuning kecepatan, pengujian Mission Planner, keterbatasan, dan troubleshooting: [docs/PANDUAN.md](docs/PANDUAN.md). Dokumentasi lengkap seluruh kode dipecah per bagian menjadi file bernomor `docs/01-*.md` … `docs/23-*.md` dengan daftar isi di [docs/README.md](docs/README.md) (setiap modul, kelas, fungsi, konfigurasi, alur data, dan pemetaan ke perencanaan). HUD dan video uji beranotasi dijelaskan di [docs/23-overlay-hud-dan-video-uji.md](docs/23-overlay-hud-dan-video-uji.md).
 

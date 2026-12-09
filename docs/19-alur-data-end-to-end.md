@@ -38,9 +38,9 @@ dipakai bila `mission.use_metric_distance` diaktifkan. Estimasi ini perlu
 kalibrasi di kamera dan lintasan nyata.
 
 Target-x adalah koordinat horizontal pada citra. Pengendali membandingkannya
-dengan pusat frame lalu memakai PD untuk menghasilkan koreksi steering;
-heading telemetry dipakai sebagai feedback heading hold pada state yang sesuai.
-Garis target di HUD bukan arah kompas.
+dengan pusat frame lalu memakai PD untuk menghasilkan koreksi steering.
+Heading telemetry tidak menjadi feedback kendali; jika tersedia, nilainya hanya
+untuk diagnostik. Garis target di HUD bukan arah kompas.
 
 Throttle memilih PWM dasar per tahap: `cruise_pwm`, `black_pass_pwm`, `arc_pwm`,
 atau `finish_approach_pwm`. Bila estimasi jarak bounding box tersedia, throttle

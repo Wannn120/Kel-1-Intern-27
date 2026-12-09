@@ -70,7 +70,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     if config["perception"]["backend"] not in ("openvino", "hsv", "openvino_hsv"):
         raise ValueError("perception.backend must be 'openvino', 'hsv', or 'openvino_hsv'")
     # Mengatur frekuensi pengambilan keputusan untuk semua mesin.
-    control_rate_hz = config["perception"].get("control_rate_hz", 10)
+    control_rate_hz = config["perception"].get("control_rate_hz", 15)
     if (
         not isinstance(control_rate_hz, (int, float))
         or isinstance(control_rate_hz, bool)
@@ -92,6 +92,14 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         raise ValueError("throttle_pwm_stop must be inside the throttle range")
     if not control["zone_left_x"] < control["zone_center_x"] < control["zone_right_x"]:
         raise ValueError("control zone thresholds must satisfy left < center < right")
+    mission = config["mission"]
+    green_target_x = mission.get("gate_single_green_x", control["center_x"] - 20)
+    red_target_x = mission.get("gate_single_red_x", control["center_x"] + 20)
+    if not 0 <= green_target_x < control["center_x"] < red_target_x <= control["frame_width"]:
+        raise ValueError("single-buoy gate targets must straddle the frame center")
+    gate_offset = mission.get("gate_route_offset_fraction", 0.08)
+    if not 0 <= gate_offset <= 0.08:
+        raise ValueError("mission.gate_route_offset_fraction must be between 0 and 0.08")
     # Jarak dekat harus lebih kecil daripada jarak jauh untuk interpolasi gain adaptif.
     near_distance = control.get("adaptive_near_distance_m", 0.8)
     far_distance = control.get("adaptive_far_distance_m", 4.0)
@@ -108,6 +116,8 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
             raise ValueError(f"control.{key} must be positive")
     if near_steering_gain <= far_steering_gain:
         raise ValueError("near_object_steering_gain must exceed far_object_steering_gain")
+    if control.get("max_steer_error_for_cruise", 0.2) <= 0:
+        raise ValueError("control.max_steer_error_for_cruise must be positive")
     # Ambang confidence adalah proporsi keyakinan dan tidak boleh nol atau di atas satu.
     if not 0 < config["model"]["confidence"] <= 1:
         raise ValueError("model.confidence must be in (0, 1]")
@@ -124,6 +134,8 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
             raise ValueError("operator override must use a separate RC channel")
     # Pastikan amplop kecepatan tidak melampaui limit aktuator.
     speed = config["speed"]
+    if not 0 <= speed.get("turn_slowdown", 0.35) <= 1:
+        raise ValueError("speed.turn_slowdown must be between 0 and 1")
     if speed["minimum_pwm"] < control["throttle_pwm_min"] or speed["maximum_pwm"] > control["throttle_pwm_max"]:
         raise ValueError("speed PWM envelope must fit inside the actuator throttle limits")
     if speed["minimum_pwm"] < control["throttle_pwm_stop"]:

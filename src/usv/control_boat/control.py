@@ -115,17 +115,25 @@ class AdaptiveController:
             throttle = self.speed["minimum_pwm"] + (
                 phase_throttle - self.speed["minimum_pwm"]
             ) * (1 - proximity)
-        # State heading-hold tertentu tetap maju; state targetless lain berhenti.
+        # State manuver tertentu tetap maju; state targetless lain berhenti.
         if decision.target_x is None and decision.state.value not in ("S2_PASS_BK", "S2_ARC_TO_BE", "S3_CONTACT_STOP"):
             throttle = self.control["throttle_pwm_stop"]
         force_stop = decision.stop or decision.state.value == "S3_CONTACT_STOP" or (
             decision.target_x is None
             and decision.state.value not in ("S2_PASS_BK", "S2_ARC_TO_BE", "S3_CONTACT_STOP")
         )
-        if decision.reason.startswith(("level ", "avoiding ", "bounded initial sweep")):
-            speed_hint = max(0.0, min(1.0, decision.speed_hint))
-            throttle = self.control["throttle_pwm_stop"] + (
-                throttle - self.control["throttle_pwm_stop"]) * speed_hint
+        max_cruise_error = max(
+            float(self.control.get("max_steer_error_for_cruise", 0.2)), 1e-6,
+        )
+        turn_slowdown = max(0.0, min(
+            1.0, float(self.speed.get("turn_slowdown", 0.35)),
+        ))
+        turn_fraction = max(0.0, min(1.0, abs(error) / max_cruise_error))
+        speed_hint = max(0.0, min(1.0, float(decision.speed_hint)))
+        throttle_scale = speed_hint * (1.0 - turn_slowdown * turn_fraction)
+        throttle = self.control["throttle_pwm_stop"] + (
+            throttle - self.control["throttle_pwm_stop"]
+        ) * throttle_scale
         # Stop eksplisit selalu mengalahkan throttle fase atau recovery.
         if force_stop:
             throttle = self.control["throttle_pwm_stop"]

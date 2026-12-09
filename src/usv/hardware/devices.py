@@ -11,6 +11,47 @@ from usv.hardware.ports import discover_mavlink_candidates
 from usv.core.types import VehicleTelemetry
 
 
+SITL_MOTORBOAT_PROFILE_PARAMETERS = {
+    "FRAME_CLASS": 2.0,
+    "RCMAP_ROLL": 1.0,
+    "RCMAP_THROTTLE": 3.0,
+    "SERVO1_FUNCTION": 26.0,
+    "SERVO3_FUNCTION": 70.0,
+    "RC1_MIN": 1000.0,
+    "RC1_TRIM": 1500.0,
+    "RC1_MAX": 2000.0,
+    "RC3_MIN": 1000.0,
+    "RC3_TRIM": 1500.0,
+    "RC3_MAX": 2000.0,
+    "SERVO1_MIN": 1000.0,
+    "SERVO1_TRIM": 1500.0,
+    "SERVO1_MAX": 2000.0,
+    "SERVO3_MIN": 1000.0,
+    "SERVO3_TRIM": 1500.0,
+    "SERVO3_MAX": 2000.0,
+    "SIM_TIDE_SPEED": 0.5,
+    "SIM_WIND_SPD": 3.0,
+    "SIM_WIND_T": 1.0,
+    "SIM_WAVE_ENABLE": 1.0,
+}
+
+
+def sampled_frame_index(sample_index: int, source_fps: float, sample_rate_hz: float) -> int:
+    """Return the deterministic source-frame index for one fixed-rate sample."""
+    if sample_index < 0:
+        raise ValueError("sample index must not be negative")
+    if source_fps <= 0 or sample_rate_hz <= 0:
+        raise ValueError("source FPS and sample rate must be positive")
+    return round(sample_index * source_fps / sample_rate_hz)
+
+
+def effective_sample_rate(source_fps: float, requested_rate_hz: float) -> float:
+    """Cap a replay sampling rate at the source FPS to avoid repeated frames."""
+    if source_fps <= 0 or requested_rate_hz <= 0:
+        raise ValueError("source FPS and requested sample rate must be positive")
+    return min(source_fps, requested_rate_hz)
+
+
 def frame_content_rect(frame_shape, width: int, height: int) -> tuple[int, int, int, int]:
     """Hitung batas (x, y, lebar, tinggi) bingkai yang dipasangkan dengan proporsi."""
     if width <= 0 or height <= 0:
@@ -203,18 +244,28 @@ class LatestFrameCamera:
 
 
 class VideoFileFrames:
-    """Baca video menurut clock media dan buang bingkai lama saat pemrosesan terlambat."""
+    """Baca video menurut clock media, dengan opsi sampling tetap untuk SITL."""
 
-    def __init__(self, capture, fallback_fps: float):
+    def __init__(self, capture, fallback_fps: float, sample_rate_hz: float | None = None):
         """Gunakan FPS video bila ada, atau fallback_fps untuk perhitungan interval."""
         self.capture = capture
         # Gunakan frame rate berkas bila ada; jika tidak, pakai nilai kamera terkonfigurasi.
         self.fps = capture.get(cv2.CAP_PROP_FPS) or fallback_fps
         if self.fps <= 0:
             self.fps = fallback_fps
+        if sample_rate_hz is not None and sample_rate_hz <= 0:
+            raise ValueError("Video sample rate must be positive")
+        # Pemutaran SITL memilih indeks frame berdasarkan laju tetap, bukan keterlambatan CPU.
+        self.sample_rate_hz = (
+            effective_sample_rate(self.fps, sample_rate_hz)
+            if sample_rate_hz else None
+        )
         # Deadline frame berbasis waktu monotonic agar laju replay tidak bergantung jam dinding.
-        self.frame_period = 1.0 / self.fps
+        self.frame_period = 1.0 / (self.sample_rate_hz or self.fps)
         self.next_frame_at = time.monotonic()
+        self._frame_index = 0
+        self._sample_index = 0
+        self._media_time_s = 0.0
         self.closed = False
 
     def restart(self) -> None:
@@ -222,24 +273,44 @@ class VideoFileFrames:
         if not self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0):
             raise RuntimeError("Unable to rewind the replay video before mission start")
         self.next_frame_at = time.monotonic()
+        self._frame_index = 0
+        self._sample_index = 0
+        self._media_time_s = 0.0
+
+    @property
+    def media_time_s(self) -> float:
+        """Media timestamp of the most recently delivered frame."""
+        return self._media_time_s
 
     def read(self, timeout_s: float) -> tuple[bool, object | None, float]:
-        """Kembalikan frame berikutnya sesuai clock media dan lewatkan frame basi."""
+        """Kembalikan frame sesuai clock media, atau indeks sampel tetap bila dikonfigurasi."""
         if self.closed:
             return False, None, time.monotonic()
         delay = self.next_frame_at - time.monotonic()
         if delay > 0:
             time.sleep(delay)
-        # Lewati frame yang tertinggal saat inferensi lambat supaya perintah tidak makin terlambat.
-        late_frames = int((time.monotonic() - self.next_frame_at) / self.frame_period)
-        for _ in range(late_frames):
-            if not self.capture.grab():
-                return False, None, self.next_frame_at
-            self.next_frame_at += self.frame_period
+        if self.sample_rate_hz is not None:
+            target_index = sampled_frame_index(
+                self._sample_index, self.fps, self.sample_rate_hz)
+            for _ in range(max(0, target_index - self._frame_index)):
+                if not self.capture.grab():
+                    return False, None, self.next_frame_at
+                self._frame_index += 1
+        else:
+            # Mode replay biasa melewatkan frame basi agar clock media tidak tertinggal.
+            late_frames = int((time.monotonic() - self.next_frame_at) / self.frame_period)
+            for _ in range(late_frames):
+                if not self.capture.grab():
+                    return False, None, self.next_frame_at
+                self.next_frame_at += self.frame_period
         ok, frame = self.capture.read()
         # Age and telemetry synchronization use the actual delivery time, not
         # a media deadline that may be in the past after a decoder hiccup.
         frame_time = time.monotonic()
+        if ok:
+            self._media_time_s = max(0, self._frame_index) / self.fps
+            self._frame_index += 1
+            self._sample_index += 1
         self.next_frame_at += self.frame_period
         return ok, frame, frame_time
 
@@ -606,31 +677,30 @@ class MavlinkLink:
                     return float(message.param_value)
         raise TimeoutError(f"Timed out reading MAVLink parameter {name}")
 
-    def verify_sitl_boat_output_mapping(self) -> dict[str, float]:
-        """Validasi pemetaan SERVO autopilot untuk mode twin-thruster SITL."""
+    def verify_sitl_boat_profile(self) -> dict[str, float]:
+        """Validate the canonical ArduPilot motorboat steering/throttle profile."""
         if (self.steering_channel, self.throttle_channel) != (1, 3):
             raise ValueError(
-                "Twin-thruster SITL requires RC steering_channel=1 and throttle_channel=3"
+                "Motorboat SITL requires RC steering_channel=1 and throttle_channel=3"
             )
-        expected = {
-            "SERVO1_FUNCTION": 73.0,
-            "SERVO3_FUNCTION": 74.0,
-        }
         actual = {
-            name: self.read_parameter(name)
-            for name in expected
+            name: self.read_parameter(name, timeout_s=0.8, attempts=1)
+            for name in SITL_MOTORBOAT_PROFILE_PARAMETERS
         }
-        separate_steering = {
-            "SERVO1_FUNCTION": 26.0,
-            "SERVO3_FUNCTION": 70.0,
+        mismatches = {
+            name: (value, SITL_MOTORBOAT_PROFILE_PARAMETERS[name])
+            for name, value in actual.items()
+            if abs(value - SITL_MOTORBOAT_PROFILE_PARAMETERS[name]) > 1e-3
         }
-        if actual not in (expected, separate_steering):
-            details = ", ".join(f"{name}={value:g}" for name, value in actual.items())
+        if mismatches:
+            details = ", ".join(
+                f"{name}={actual_value:g} (expected {expected_value:g})"
+                for name, (actual_value, expected_value) in mismatches.items()
+            )
             raise ValueError(
-                "Unsupported SITL output mapping: " + details
-                + ". Supported pairs are SERVO1_FUNCTION=26 / SERVO3_FUNCTION=70 "
-                "(separate steering/throttle) or SERVO1_FUNCTION=73 / "
-                "SERVO3_FUNCTION=74 (left/right differential throttle). "
+                "SITL profile mismatch: " + details
+                + ". Use the ArduRover motorboat steering/throttle defaults with the same "
+                "RC/output calibration and simulation environment. "
                 "No RC override has been sent."
             )
         return actual

@@ -31,10 +31,12 @@
 `throttle_pwm_stop/min/max`, `max_pwm_change_per_s`,
 `adaptive_near_distance_m`, `adaptive_far_distance_m`,
 `near_object_steering_gain`, `far_object_steering_gain`,
+`max_steer_error_for_cruise`,
 `reverse_enabled`, `reverse_pwm`, `reverse_pulse_s`, `reverse_attempts`.
 
 ### `mission`
-`gates_required`, `gate_near_height_ratio`, `gate_missing_frames`,
+`gates_required`, `gate_near_height_ratio`, `gate_single_green_x`,
+`gate_single_red_x`, `gate_route_offset_fraction`, `gate_missing_frames`,
 `gate_lockout_s`, `use_metric_distance`,
 `gate_near_distance_m`, `black_near_distance_m`, `finish_contact_distance_m`,
 `buoy_real_height_m.<label>`, `buoy_default_height_m`, `black_buoy_target_x`,
@@ -52,10 +54,12 @@
 
 ### `speed`
 `minimum_pwm`, `cruise_pwm`, `maximum_pwm`, `black_pass_pwm`, `arc_pwm`,
-`finish_approach_pwm`, `finish_push_pwm`.
+`finish_approach_pwm`, `finish_push_pwm`, `turn_slowdown`.
 
-PWM tahap adalah basis kecepatan; estimasi jarak bbox menginterpolasi throttle
-menuju `minimum_pwm` saat dekat. Threshold adaptasi harus memenuhi
+PWM tahap adalah basis kecepatan; `MissionDecision.speed_hint` menskalakan
+dorongan di atas netral, `turn_slowdown` mengurangi throttle saat error visual
+besar, dan estimasi jarak bbox menginterpolasi throttle menuju `minimum_pwm`
+saat dekat. Threshold adaptasi harus memenuhi
 `0 < adaptive_near_distance_m < adaptive_far_distance_m`. `minimum_pwm` harus
 berada pada atau di atas `control.throttle_pwm_stop`; runner tidak mengirim PWM
 reverse dan akan SAFE_STOP jika stall handler meminta reverse.

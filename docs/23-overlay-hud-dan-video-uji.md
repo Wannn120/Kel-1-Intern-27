@@ -128,12 +128,22 @@ abu terang, `sy` kuning.
 .\usv.cmd sitl --enable-actuators
 ```
 
-Kedua runner **tidak pernah ARM otomatis**. `realMission` memerlukan
-`mavlink.mapping_confirmed: true`, preflight, operator start, dan ARM manual.
-Runner video SITL hanya menerima endpoint lokal `tcp:127.0.0.1:5762`, memverifikasi
-heartbeat ArduRover/Boat, dan perlu `--enable-actuators` serta konfirmasi
-operator. Rekaman video itu open-loop terhadap simulasi dan tidak menguji
-respons visual kapal secara closed-loop; jangan arahkan mode ini ke Pixhawk fisik.
+Runner kamera live dan replay SITL meminta konfirmasi operator sebelum ARM, lalu
+menunggu ACK dan heartbeat autopilot. `realMission` memerlukan
+`mavlink.mapping_confirmed: true`; replay video hanya menerima endpoint lokal
+`tcp:127.0.0.1:5762`, profil ArduRover `motorboat` (`SERVO1_FUNCTION=26`
+steering, `SERVO3_FUNCTION=70` throttle), mode MANUAL dan kecepatan awal
+maksimal tidak dibatasi (kecepatan hanya diagnostik). Heading kompas tidak
+diperiksa atau digunakan untuk navigasi; arahkan kapal manual ke arena. Samakan home/parameter fisika untuk
+membandingkan lintasan peta.
+SITL yang sudah ARM saat preflight dilanjutkan tanpa perintah ARM baru; akhir
+replay tetap meminta DISARM. replay memakai sampling
+dan `dt` kontrol tetap serta tidak memakai heading telemetri untuk navigasi.
+Heading telemetri hanya tersedia sebagai informasi HUD/log. Replay
+bersifat open-loop terhadap pose video dan tidak menguji respons visual kapal
+secara closed-loop; jangan arahkan mode ini ke Pixhawk fisik. Saat replay SITL
+berakhir, termasuk EOF atau `SAFE_STOP`, runner meminta DISARM dan melaporkan
+bila autopilot tidak mengonfirmasinya.
 
 ## 23.6 Batasan
 

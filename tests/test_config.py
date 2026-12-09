@@ -55,7 +55,7 @@ def test_finish_neutral_hold_must_be_positive(tmp_path):
 def test_default_config_includes_distance_sync_and_reverse_options():
     config = load_config()
     assert config["perception"]["backend"] == "openvino"
-    assert config["perception"]["control_rate_hz"] == 10
+    assert config["perception"]["control_rate_hz"] == 15
     assert config["camera"]["width"] == config["camera"]["height"] == 511
     assert config["control"]["frame_width"] == config["control"]["frame_height"] == 511
     assert 0 <= config["perception"]["hsv_refinement_iou"] <= 1
@@ -67,6 +67,9 @@ def test_default_config_includes_distance_sync_and_reverse_options():
     assert config["control"]["reverse_enabled"] is False
     assert config["mission"]["buoy_real_height_m"]["be"] > 0
     assert config["mission"]["gate_near_confirm_frames"] == 3
+    assert config["mission"]["gate_single_green_x"] == 236
+    assert config["mission"]["gate_single_red_x"] == 276
+    assert config["mission"]["gate_route_offset_fraction"] == 0.08
     assert config["mission"]["black_near_confirm_frames"] == 3
     assert config["mission"]["black_exit_confirm_frames"] == 3
 
@@ -137,6 +140,45 @@ def test_near_object_steering_gain_must_be_stronger_than_far_gain(tmp_path):
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
 
     with pytest.raises(ValueError, match="near_object_steering_gain must exceed"):
+        load_config(config_path)
+
+
+def test_steering_error_threshold_must_be_positive(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["control"]["max_steer_error_for_cruise"] = 0
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="max_steer_error_for_cruise must be positive"):
+        load_config(config_path)
+
+
+def test_turn_slowdown_must_be_a_fraction(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["speed"]["turn_slowdown"] = 1.1
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="speed.turn_slowdown must be between 0 and 1"):
+        load_config(config_path)
+
+
+def test_single_gate_targets_must_straddle_frame_center(tmp_path):
+    import pytest
+    import yaml
+
+    config = load_config()
+    config["mission"]["gate_single_green_x"] = 280
+    config_path = tmp_path / "default.yaml"
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="single-buoy gate targets must straddle"):
         load_config(config_path)
 
 

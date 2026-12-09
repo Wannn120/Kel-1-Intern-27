@@ -9,10 +9,11 @@ def config():
         "mission": {"gates_required": 1, "gate_near_height_ratio": 0.1, "gate_near_confirm_frames": 1,
                     "gate_missing_frames": 2,
                     "gate_lockout_s": 0, "gate_single_green_x": 236, "gate_single_red_x": 276,
+                    "gate_route_offset_fraction": 0.08,
                     "black_buoy_target_x": 230, "black_near_height_ratio": 0.2,
                     "black_near_confirm_frames": 3, "black_pass_s": 1,
                     "black_exit_x_ratio": 0.15, "black_exit_confirm_frames": 3,
-                    "black_arc_steer_bias": -0.25,
+                    "black_arc_steer_bias": -0.60,
                     "black_heading_hold_gain": 0.35, "arc_search_heading_deg": 90,
                     "arc_heading_hold_gain": 0.35,
                     "search_timeout_s": 8, "search_sweep_period_s": 2, "search_sweep_fraction": 0.25,
@@ -161,7 +162,7 @@ def test_arc_state_holds_left_arc_until_blue_finish_visible():
 
     searching = controller.step([], frame, now=1)
     assert searching.state == MissionState.S2_ARC_TO_BE
-    assert searching.target_x == 191.625
+    assert np.isclose(searching.target_x, 102.2)
     assert searching.steer_bias == 0.0
     assert searching.target_label == "left-waypoint"
 
@@ -194,7 +195,7 @@ def test_gate_pair_selects_closest_ordered_pair():
     assert decision.target_x == (near_green.center_x + near_red.center_x) / 2
 
 
-def test_gate_keeps_straight_when_center_is_clear_between_buoys():
+def test_gate_offsets_right_when_center_is_clear_between_buoys():
     controller = MissionController(config())
     ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
@@ -203,10 +204,10 @@ def test_gate_keeps_straight_when_center_is_clear_between_buoys():
 
     decision = controller.step([green, red], frame, now=1)
 
-    assert decision.target_x == frame.shape[1] / 2
+    assert decision.target_x > frame.shape[1] / 2
 
 
-def test_gate_moves_to_safe_side_only_when_single_near_buoy_blocks_center():
+def test_single_green_gate_target_matches_planned_image_offset():
     controller = MissionController(config())
     ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
@@ -214,18 +215,20 @@ def test_gate_moves_to_safe_side_only_when_single_near_buoy_blocks_center():
 
     decision = controller.step([green], frame, now=1)
 
-    assert decision.target_x > frame.shape[1] / 2
+    expected_path_x = frame.shape[1] / 2 + green.center_x - 236 + frame.shape[1] * 0.08
+    assert decision.target_x == expected_path_x
 
 
-def test_gate_ignores_single_buoy_that_is_not_near_and_blocking_center():
+def test_single_red_gate_target_matches_planned_image_offset_at_any_distance():
     controller = MissionController(config())
     ready(controller)
     frame = np.zeros((511, 511, 3), dtype=np.uint8)
-    green = Detection("bg", 0.9, 220, 100, 30, 30)
+    red = Detection("br", 0.9, 240, 100, 30, 30)
 
-    decision = controller.step([green], frame, now=1)
+    decision = controller.step([red], frame, now=1)
 
-    assert decision.target_x == frame.shape[1] / 2
+    expected_path_x = frame.shape[1] / 2 + red.center_x - 276 + frame.shape[1] * 0.08
+    assert decision.target_x == expected_path_x
 
 
 def test_pass_black_heading_hold_uses_steering_bias_without_visual_target():
@@ -288,7 +291,7 @@ def test_black_dropout_does_not_confirm_pass_or_start_arc():
 
     assert all(decision.state == MissionState.S2_PASS_BK for decision in decisions)
     assert all(decision.target_x is None for decision in decisions)
-    assert all(decision.reason == "clear black buoy with heading hold"
+    assert all(decision.reason == "continue visual pass path"
                for decision in decisions)
     assert controller.black_exit_confirmations == 0
     assert controller.black_pass_confirmed is False
@@ -508,7 +511,7 @@ def test_arc_without_heading_feedback_enters_bounded_search():
     assert searching.state == MissionState.SEARCH
     assert searching.target_x is not None
     assert searching.target_label == "search-forward"
-    assert "without heading feedback" in controller.transitions[-1].reason
+    assert "without blue" in controller.transitions[-1].reason
 
 
 def test_arc_uses_heading_feedback_to_bound_left_turn_and_hold_course():
@@ -673,7 +676,12 @@ def test_gate_pair_prefers_coherent_pair_over_cross_gate_area():
     coherent_red = Detection("br", 0.9, 240, 200, 50, 60)
     decision = controller.step(
         [cross_green, cross_red, coherent_green, coherent_red], frame, now=1)
-    assert decision.target_x == (coherent_green.center_x + coherent_red.center_x) / 2
+    expected = min(
+        (coherent_green.center_x + coherent_red.center_x) / 2
+        + frame.shape[1] * config()["mission"]["gate_route_offset_fraction"],
+        coherent_red.x - frame.shape[1] * 0.04,
+    )
+    assert decision.target_x == expected
 
 def test_done_is_terminal_and_does_not_flip_to_timeout():
     controller = MissionController(config())
@@ -693,3 +701,21 @@ def test_gate_pair_off_center_targets_its_midpoint():
     red = Detection("br", 0.9, 400, 200, 50, 70)
     decision = controller.step([green, red], frame, now=1)
     assert decision.target_x == (green.center_x + red.center_x) / 2
+
+
+def test_gate_route_offsets_alternate_right_left_right_and_stay_inside_opening():
+    controller = MissionController(config())
+    frame_width = 511
+    green = Detection("bg", 0.9, 160, 200, 30, 60)
+    red = Detection("br", 0.9, 320, 200, 30, 60)
+    center = frame_width / 2
+    offset = frame_width * config()["mission"]["gate_route_offset_fraction"]
+
+    targets = [
+        controller._gate_target_x(green, red, frame_width, gate_index)
+        for gate_index in range(3)
+    ]
+
+    assert np.allclose(targets, [center + offset, center - offset, center + offset])
+    assert green.x + green.width < min(targets)
+    assert max(targets) < red.x

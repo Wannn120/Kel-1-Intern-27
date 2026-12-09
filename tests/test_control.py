@@ -11,8 +11,8 @@ def config():
                     "max_steer_error_for_cruise": 0.2, "close_object_area_ratio": 0.16},
         "speed": {"cruise_pwm": 1580, "turn_slowdown": 0.35, "near_object_slowdown": 0.4,
                   "low_confidence_slowdown": 0.25,
-                  "minimum_pwm": 1520, "maximum_pwm": 1650, "black_pass_pwm": 1550,
-                  "arc_pwm": 1540, "finish_approach_pwm": 1540, "finish_push_pwm": 1530},
+                  "minimum_pwm": 1540, "maximum_pwm": 1650, "black_pass_pwm": 1550,
+                  "arc_pwm": 1540, "finish_approach_pwm": 1540, "finish_push_pwm": 1540},
     }
 
 
@@ -74,14 +74,19 @@ def test_state_change_resets_steering_derivative_kick():
     assert result.steering_pwm == 1459
 
 
-def test_off_center_target_keeps_fixed_phase_speed():
-    controller = AdaptiveController(config())
+def test_off_center_target_slows_throttle_for_large_turn():
+    settings = config()
+    settings["control"]["max_pwm_change_per_s"] = 10_000
+    settings["control"]["kd"] = 0
+    controller = AdaptiveController(settings)
     centered = MissionDecision(MissionState.S1_GATES, 255.5, "gate", 1)
     off_center = MissionDecision(MissionState.S1_GATES, 100, "gate", 1)
-    for _ in range(20):
-        fast = controller.compute(centered, [], (511, 511, 3), 0.1)
-    slower = controller.compute(off_center, [], (511, 511, 3), 0.1)
-    assert slower.throttle_pwm == fast.throttle_pwm == 1580
+
+    fast = controller.compute(centered, [], (511, 511, 3), 1 / 15)
+    slower = controller.compute(off_center, [], (511, 511, 3), 1 / 15)
+
+    assert fast.throttle_pwm == 1580
+    assert slower.throttle_pwm == 1552
 
 
 def test_black_pass_speed_is_fixed_and_forward_near_buoy():
@@ -92,8 +97,55 @@ def test_black_pass_speed_is_fixed_and_forward_near_buoy():
     for _ in range(10):
         far = far_controller.compute(decision, [far_buoy], (511, 511, 3), 0.1)
         near = near_controller.compute(decision, [near_buoy], (511, 511, 3), 0.1)
-    assert near.throttle_pwm == far.throttle_pwm == 1550
+    assert near.throttle_pwm == far.throttle_pwm == 1540
     assert near.throttle_pwm > config()["control"]["throttle_pwm_stop"]
+
+
+def test_large_turn_keeps_calibrated_forward_thrust_minimum():
+    settings = config()
+    settings["control"]["max_pwm_change_per_s"] = 10_000
+    settings["control"]["kd"] = 0
+    controller = AdaptiveController(settings)
+    decision = MissionDecision(
+        MissionState.S2_ARC_TO_BE, 127.75, "left-waypoint", 0.7,
+    )
+
+    result = controller.compute(decision, [], (511, 511, 3), 0.25)
+
+    assert result.throttle_pwm == settings["speed"]["minimum_pwm"] == 1540
+
+
+def test_mission_speed_hint_scales_throttle_above_neutral():
+    settings = config()
+    settings["control"]["max_pwm_change_per_s"] = 10_000
+    settings["control"]["kd"] = 0
+    full_speed = AdaptiveController(settings)
+    reduced_speed = AdaptiveController(settings)
+    full_decision = MissionDecision(MissionState.S1_GATES, 255.5, "gate", 1.0)
+    reduced_decision = MissionDecision(MissionState.S1_GATES, 255.5, "gate", 0.5)
+
+    full = full_speed.compute(full_decision, [], (511, 511, 3), 1 / 15)
+    reduced = reduced_speed.compute(reduced_decision, [], (511, 511, 3), 1 / 15)
+
+    assert full.throttle_pwm == 1580
+    assert reduced.throttle_pwm == 1540
+
+
+def test_same_replay_inputs_and_fixed_dt_produce_identical_commands():
+    decisions = [
+        MissionDecision(MissionState.S1_GATES, 255.5, "gate", 1.0),
+        MissionDecision(MissionState.S1_GATES, 355.5, "gate", 0.8),
+        MissionDecision(MissionState.S2_ARC_TO_BE, 180.0, "left-waypoint", 0.7),
+    ]
+
+    def replay_commands():
+        controller = AdaptiveController(config())
+        return [
+            controller.compute(decision, [], (511, 511, 3), 1 / 15)
+            for decision in decisions
+        ]
+
+    assert replay_commands() == replay_commands()
 
 
 def test_bbox_distance_slowdown_and_close_range_steering_are_adaptive():
@@ -115,7 +167,7 @@ def test_bbox_distance_slowdown_and_close_range_steering_are_adaptive():
     far = far_controller.compute(far_target, [], (511, 511, 3), 0.1)
     near = near_controller.compute(near_target, [], (511, 511, 3), 0.1)
 
-    assert far.throttle_pwm == 1580
+    assert far.throttle_pwm == 1552
     assert near.throttle_pwm == settings["speed"]["minimum_pwm"]
     assert near.steering_pwm > far.steering_pwm > 1500
 

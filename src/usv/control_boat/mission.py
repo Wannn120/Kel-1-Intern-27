@@ -16,6 +16,7 @@ class MissionController:
     def __init__(self, config: dict):
         """Inisialisasi FSM beserta state konfirmasi dan riwayat transisi."""
         self.config = config["mission"]
+        self.reference_width = config.get("control", {}).get("frame_width", 511)
         self.camera = config.get("camera", {})
         self.safety = config["safety"]
         self.state = MissionState.PREFLIGHT
@@ -123,30 +124,36 @@ class MissionController:
         return pairs[0] if pairs else None
 
     def _gate_target_x(self, green: Detection | None, red: Detection | None,
-                       width: int, content_height: int) -> float | None:
-        """Pilih titik lintasan di tengah celah gate atau sisi aman marker tunggal."""
+                       width: int, gate_index: int = 0) -> float | None:
+        """Pilih titik lintasan gate dengan offset kecil kanan-kiri bergantian."""
         center = width / 2
         # Sisakan margin 4% lebar gambar di tiap sisi agar target tidak menempel buoy.
         clearance = width * 0.04
+        route_offset = width * float(self.config.get("gate_route_offset_fraction", 0.08))
+        if gate_index % 2:
+            route_offset = -route_offset
         if green is not None and red is not None:
             opening_left = green.x + green.width
             opening_right = red.x
             if opening_left + clearance <= center <= opening_right - clearance:
-                return center
-            return (green.center_x + red.center_x) / 2
+                target = center
+            else:
+                target = (green.center_x + red.center_x) / 2
+            safe_left, safe_right = opening_left + clearance, opening_right - clearance
+            if safe_left <= safe_right:
+                return float(np.clip(target + route_offset, safe_left, safe_right))
+            return target
         marker = green or red
         if marker is None:
             return None
-        # Dengan satu buoy saja, belok menghindar hanya jika marker dekat dan
-        # menutup koridor tengah; selain itu pertahankan target di tengah frame.
-        blocks_center = (
-            marker.height / content_height >= self.config["gate_near_height_ratio"]
-            and abs(marker.center_x - center) <= width * 0.18
-        )
-        if not blocks_center:
-            return center
-        side = 1 if green is not None else -1
-        return float(np.clip(center + side * width * 0.18, 0, width - 1))
+        target_key = "gate_single_green_x" if green is not None else "gate_single_red_x"
+        desired_marker_x = float(self.config.get(
+            target_key, 236.0 if green is not None else 276.0,
+        )) * width / self.reference_width
+        # Ubah target posisi marker dari dokumen misi menjadi target jalur:
+        # saat marker sudah di posisi yang diinginkan, target kemudi tepat di tengah.
+        target = center + marker.center_x - desired_marker_x + route_offset
+        return float(np.clip(target, 0, width - 1))
 
     @staticmethod
     def _same_gate_pair(first: tuple[Detection, Detection],
@@ -257,7 +264,7 @@ class MissionController:
 
     def _left_waypoint(self, frame_width: int) -> float:
         center = frame_width / 2
-        bias = self.config.get("black_arc_steer_bias", -0.25)
+        bias = self.config.get("black_arc_steer_bias", -0.60)
         # Bias negatif menggeser target ke kiri; clip memastikan titik tetap di frame.
         return float(np.clip(center + bias * center, 0, frame_width - 1))
 
@@ -266,7 +273,7 @@ class MissionController:
             return self.last_black_pass_target_x
         image_center = frame_width / 2
         # Skala target kalibrasi dari frame 511 px ke lebar frame aktual.
-        desired_black_x = self.config["black_buoy_target_x"] * frame_width / 511
+        desired_black_x = self.config["black_buoy_target_x"] * frame_width / self.reference_width
         # Geser titik kapal sebesar selisih posisi buoy dari target yang diinginkan.
         target = float(np.clip(
             image_center + black.center_x - desired_black_x, 0, frame_width - 1,
@@ -361,16 +368,16 @@ class MissionController:
             if target_pair is not None:
                 green, red = target_pair
                 gate_detection = max((green, red), key=lambda item: item.height)
-                target = self._gate_target_x(green, red, width, content_height)
+                target = self._gate_target_x(green, red, width, self.gates_passed)
             elif green is not None and red is not None:
                 # Both buoys are visible but their left/right order is reversed.
                 target = None
             elif green is not None:
                 gate_detection = green
-                target = self._gate_target_x(green, None, width, content_height)
+                target = self._gate_target_x(green, None, width)
             elif red is not None:
                 gate_detection = red
-                target = self._gate_target_x(None, red, width, content_height)
+                target = self._gate_target_x(None, red, width)
             else:
                 target = None
             if target is not None:
@@ -453,7 +460,10 @@ class MissionController:
                 self.last_black_pass_target_x = self._black_pass_target(black, width)
                 self.black_exit_confirmations = 0
                 self.black_pass_confirmed = False
-                self._transition(MissionState.S2_PASS_BK, now, "black buoy close; lock heading")
+                self._transition(
+                    MissionState.S2_PASS_BK, now,
+                    "black buoy close; begin right-side pass",
+                )
             target = self._black_pass_target(black, width)
             return MissionDecision(
                 self.state, target, "bk-pass-right", 0.75,
@@ -505,10 +515,10 @@ class MissionController:
                                    steer_bias=steer_bias, photo_taken=photo_now,
                                    reason=("track black buoy to pass on right"
                                            if target is not None
-                                           else "clear black buoy with heading hold"),
+                                           else "continue visual pass path"),
                                    distance_m=distance)
 
-        # Fase 2c: belok kiri menuju be, dengan batas heading/waktu agar pencarian terbatas.
+        # Fase 2c: belok kiri menuju be dengan waypoint visual dan batas waktu.
         if self.state == MissionState.S2_ARC_TO_BE:
             photo_now = self._maybe_capture_square(frame, square, detections)
             distance = self._distance_to(blue, frame)
@@ -536,7 +546,7 @@ class MissionController:
                     and now - self.state_started_at >= arc_timeout):
                 self._transition(
                     MissionState.SEARCH, now,
-                    "arc time limit reached without heading feedback",
+                    "arc time limit reached without blue",
                 )
                 return MissionDecision(
                     self.state, width / 2, "search-forward", 0.35,

@@ -47,10 +47,58 @@ def _warmup_detector(detector, frame) -> float:
     return time.monotonic() - started
 
 
+def _video_writer_fps(camera_stream, fallback_fps: float) -> float:
+    """Keep saved video playback at the rate frames were actually processed."""
+    sample_rate_hz = getattr(camera_stream, "sample_rate_hz", None)
+    if sample_rate_hz is not None:
+        return sample_rate_hz
+    return getattr(camera_stream, "fps", fallback_fps)
+
+
 def _update_control_overrun_streak(elapsed_s: float, period_s: float,
                                    current_streak: int) -> int:
     """Track consecutive cycles over 150% of the configured control period."""
     return current_streak + 1 if elapsed_s > period_s * 1.5 else 0
+
+
+def _sitl_replay_mode_error(custom_mode: int | None) -> str | None:
+    """Require the documented ArduRover MANUAL mode for comparable replay."""
+    if custom_mode != 0:
+        return "SITL replay requires ArduRover MANUAL mode (custom_mode=0)"
+    return None
+
+
+def _camera_navigation_telemetry(telemetry: VehicleTelemetry) -> VehicleTelemetry:
+    """Remove compass heading from mission inputs; navigation is camera-only."""
+    return replace(telemetry, heading_deg=None)
+
+
+def _start_arm_state_error(
+    armed: bool | None, preflight_armed: bool, allow_prearmed_sitl: bool,
+) -> str | None:
+    """Reject unexpected ARM transitions while allowing an already-armed local SITL."""
+    if armed is None:
+        return "Autopilot heartbeat does not report ARM status"
+    if allow_prearmed_sitl and preflight_armed and armed:
+        return None
+    if armed:
+        return "Vehicle armed unexpectedly while waiting for operator confirmation"
+    if preflight_armed:
+        return "Vehicle was DISARMED while waiting for operator confirmation"
+    return None
+
+
+def _finish_sitl_replay(link: MavlinkLink, config: dict) -> bool:
+    """Send neutral and DISARM after every local SITL replay termination."""
+    link.send_rc(
+        config["control"]["steering_pwm_center"],
+        config["control"]["throttle_pwm_stop"],
+    )
+    if link.poll_telemetry().armed is False:
+        return False
+    time.sleep(config["safety"].get("finish_neutral_hold_s", 1.0))
+    link.set_armed(False, config["safety"]["preflight_timeout_s"])
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Use ArduRover SITL profile; defaults to local TCP 5762 (remote TCP:IP:5762 allowed)")
     parser.add_argument("--check-connection", action="store_true", help="Scan ports and verify heartbeat without camera or RC output")
     parser.add_argument("--enable-actuators", action="store_true",
-                        help="Enable RC output; auto-arms after operator confirmation and disarms on mission DONE")
+                        help="Enable RC output; auto-arms after confirmation and disarms on DONE (SITL replay also on exit)")
     parser.add_argument("--sitl-replay-actuators", action="store_true",
                         help="Allow a recorded video to command only the local SITL endpoint at tcp:127.0.0.1:5762")
     parser.add_argument("--start", action="store_true", help="Skip the operator-ready prompt")
@@ -114,9 +162,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("actuators are locked until verified RC channels/PWM are recorded and mavlink.mapping_confirmed is true")
     if args.sitl_replay_actuators:
         print(
-            "[SITL replay] OPEN-LOOP: video is not linked to SITL pose. "
-            "Video detections select targets; SITL heading only bounds the left "
-            "arc and holds course. Map track is not the video's course."
+            "[SITL replay] OPEN-LOOP: video drives a fixed-rate command sequence; "
+            "live SITL heading is excluded from mission decisions. Map track is "
+            "not the video's course."
         )
 
     # Diagnostik koneksi berhenti setelah membaca heartbeat/RC/servo; tidak membuka kamera.
@@ -128,9 +176,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.sitl and (link.autopilot_id != 3 or link.vehicle_type_id not in (10, 11)):
                 raise RuntimeError("SITL endpoint is not reporting an ArduPilot Rover/Boat heartbeat")
             if args.sitl:
-                output_mapping = link.verify_sitl_boat_output_mapping()
-                print("Twin-thruster mapping: "
-                      + ", ".join(f"{key}={value:g}" for key, value in output_mapping.items()))
+                profile_parameters = link.verify_sitl_boat_profile()
+                print(f"Canonical motorboat steering/throttle profile OK "
+                      f"({len(profile_parameters)} read-only parameters)")
             telemetry = link.collect_diagnostics()
             autopilots = {3: "ArduPilot", 12: "PX4"}
             autopilot = autopilots.get(telemetry.autopilot_id, str(telemetry.autopilot_id))
@@ -179,7 +227,12 @@ def main(argv: list[str] | None = None) -> int:
         raise
     reconnect_attempts = config["camera"].get("reconnect_attempts", 3)
     if args.video:
-        camera_stream = VideoFileFrames(capture, config["camera"]["fps"])
+        replay_sample_rate = (
+            config["perception"]["control_rate_hz"]
+            if args.sitl_replay_actuators else None
+        )
+        camera_stream = VideoFileFrames(
+            capture, config["camera"]["fps"], sample_rate_hz=replay_sample_rate)
     else:
         reopen = None
         if reconnect_attempts > 0:
@@ -211,10 +264,14 @@ def main(argv: list[str] | None = None) -> int:
     tracker = ObjectTracker(config["mission"]["gate_missing_frames"])
     safety = SafetyMonitor(config)
     link = None
+    sitl_prearmed = False
     if args.enable_actuators:
         # Link MAVLink dan preflight hanya diperlukan bila operator meminta output RC.
         progress.stage("Membuka MAVLink dan memeriksa preflight keselamatan")
-        print("Aktuator aktif. Pastikan area aman; ARM akan diminta otomatis setelah Anda menekan Enter.")
+        print(
+            "Aktuator aktif. Pastikan area aman; setelah Enter, SITL yang belum "
+            "ARM akan diminta ARM, sementara SITL yang sudah ARM dilanjutkan."
+        )
         try:
             link = MavlinkLink(config["mavlink"])
         except Exception as error:
@@ -230,9 +287,9 @@ def main(argv: list[str] | None = None) -> int:
             _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
             raise RuntimeError(reason)
         if args.sitl:
-            progress.stage("Memeriksa mapping twin-thruster ArduRover (read-only)")
+            progress.stage("Memeriksa profil motorboat steering/throttle ArduRover (read-only)")
             try:
-                output_mapping = link.verify_sitl_boat_output_mapping()
+                profile_parameters = link.verify_sitl_boat_profile()
             except (TimeoutError, ValueError, ConnectionError) as error:
                 link.close()
                 camera_stream.close()
@@ -240,8 +297,8 @@ def main(argv: list[str] | None = None) -> int:
                 mission.mark_preflight(False, reason)
                 _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
                 raise RuntimeError(reason) from error
-            print("[mavlink] Twin-thruster mapping OK: "
-                  + ", ".join(f"{key}={value:g}" for key, value in output_mapping.items()))
+            print(f"[mavlink] Canonical motorboat steering/throttle profile OK "
+                  f"({len(profile_parameters)} read-only parameters)")
         deadline = time.monotonic() + config["safety"]["preflight_timeout_s"]
         # Tunggu heartbeat dan telemetry baterai sampai syarat lulus atau timeout.
         while True:
@@ -280,28 +337,49 @@ def main(argv: list[str] | None = None) -> int:
             _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
             raise RuntimeError(reason)
         if telemetry.armed:
-            link.close()
-            camera_stream.close()
-            reason = "Kendaraan sudah ARM sebelum konfirmasi operator; DISARM manual lalu mulai ulang"
-            mission.mark_preflight(False, reason)
-            _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
-            raise RuntimeError(reason)
+            if args.sitl_replay_actuators:
+                sitl_prearmed = True
+                print("[mavlink] SITL sudah ARM; akan melanjutkan tanpa mengirim perintah ARM.")
+            else:
+                link.close()
+                camera_stream.close()
+                reason = "Kendaraan sudah ARM sebelum konfirmasi operator; DISARM manual lalu mulai ulang"
+                mission.mark_preflight(False, reason)
+                _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
+                raise RuntimeError(reason)
         if not args.start and (args.enable_actuators or config["safety"]["require_operator_start"]):
             progress.stage("Preflight lulus; menunggu operator menyatakan siap")
             try:
-                input("Preflight lulus. Pastikan area aman, lalu tekan Enter untuk ARM dan memulai... ")
+                prompt = (
+                    "Preflight lulus. Pastikan area aman, lalu tekan Enter untuk melanjutkan misi SITL yang sudah ARM... "
+                    if sitl_prearmed else
+                    "Preflight lulus. Pastikan area aman, lalu tekan Enter untuk ARM dan memulai... "
+                )
+                input(prompt)
             except (EOFError, KeyboardInterrupt):
                 link.close()
                 camera_stream.close()
                 raise
         telemetry = link.poll_telemetry()
         start_failures = safety.check_preflight(telemetry)
-        if (start_failures or not telemetry.heartbeat_ok or telemetry.armed is not False
-                or telemetry.manual_override_active):
+        replay_mode_error = (
+            _sitl_replay_mode_error(telemetry.custom_mode)
+            if args.sitl_replay_actuators else None
+        )
+        if args.sitl_replay_actuators:
+            speed = telemetry.speed_mps
+            speed_text = f"{speed:.3f} m/s" if speed is not None else "tidak tersedia"
+            print(f"[mavlink] Kecepatan awal SITL: {speed_text} (diagnostik; tidak membatasi start)")
+        arm_state_error = _start_arm_state_error(
+            telemetry.armed, sitl_prearmed, args.sitl_replay_actuators)
+        if (start_failures or not telemetry.heartbeat_ok or arm_state_error is not None
+                or telemetry.manual_override_active or replay_mode_error):
             link.close()
             camera_stream.close()
-            reason = "; ".join(start_failures) or (
-                "Status heartbeat berubah, operator takeover aktif, atau kendaraan ARM sebelum perintah start"
+            reason = (
+                "; ".join(start_failures) or replay_mode_error
+                or arm_state_error
+                or "Status heartbeat berubah atau operator takeover aktif sebelum perintah start"
             )
             mission.mark_preflight(False, reason)
             _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
@@ -325,7 +403,10 @@ def main(argv: list[str] | None = None) -> int:
             link.send_rc(config["control"]["steering_pwm_center"],
                          config["control"]["throttle_pwm_stop"])
             time.sleep(1.0 / config["mavlink"]["command_rate_hz"])
-            link.set_armed(True, config["safety"]["preflight_timeout_s"])
+            if sitl_prearmed:
+                print("[mavlink] Misi dimulai tanpa mengubah status ARM SITL.")
+            else:
+                link.set_armed(True, config["safety"]["preflight_timeout_s"])
         except Exception as error:
             link.close()
             camera_stream.close()
@@ -337,7 +418,8 @@ def main(argv: list[str] | None = None) -> int:
             _record_preflight_abort(PROJECT_ROOT / config["safety"]["log_directory"], reason)
             raise RuntimeError(reason) from error
     # Mulai timer misi setelah warm-up dan prompt operator selesai.
-    mission.start()
+    mission_started_at = time.monotonic()
+    mission.start(mission_started_at)
     mission.mark_preflight(True, "")
     progress.stage("Misi berjalan: kamera -> persepsi -> tracking -> FSM -> kontrol")
 
@@ -361,8 +443,7 @@ def main(argv: list[str] | None = None) -> int:
 
     signal.signal(signal.SIGINT, stop_signal)
     signal.signal(signal.SIGTERM, stop_signal)
-    previous_time = time.monotonic()
-    mission_started_at = previous_time
+    previous_time = mission_started_at
     fps_counter = FpsCounter()
     pending_frame = None
     rejected_since = None
@@ -380,7 +461,11 @@ def main(argv: list[str] | None = None) -> int:
     def log_failsafe(reason: str, now: float, frame_age_ms: float | None = None,
                      inference_ms: float = 0.0, loop_ms: float = 0.0) -> None:
         nonlocal stop_recorded
-        decision = mission.safe_stop(reason, now)
+        decision_now = (
+            mission_started_at + camera_stream.media_time_s
+            if args.sitl_replay_actuators else now
+        )
+        decision = mission.safe_stop(reason, decision_now)
         telemetry = link.poll_telemetry() if link else VehicleTelemetry(heartbeat_ok=True, timestamp=now)
         center = config["control"]["steering_pwm_center"]
         stop = config["control"]["throttle_pwm_stop"]
@@ -388,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
             link.send_rc(center, stop)
         else:
             print(f"[SAFE_STOP] {reason}")
-        logger.writerow([round(now - mission.started_at, 3), decision.state.value, mission.gates_passed,
+        logger.writerow([round(decision_now - mission.started_at, 3), decision.state.value, mission.gates_passed,
                          "", None, center, stop, None, config["control"]["kp"], config["control"]["kd"],
                          telemetry.heading_deg, telemetry.speed_mps,
                          telemetry.battery_remaining_pct, 0,
@@ -437,21 +522,29 @@ def main(argv: list[str] | None = None) -> int:
                              (now - previous_time) * 1000)
                 break
             if getattr(detector, "last_frame_rejected", False):
-                rejected_since = rejected_since or now
-                if now - rejected_since > config["hsv"].get("max_rejected_s", 3.0):
+                reject_time = (
+                    mission_started_at + camera_stream.media_time_s
+                    if args.sitl_replay_actuators else now
+                )
+                rejected_since = rejected_since or reject_time
+                if reject_time - rejected_since > config["hsv"].get("max_rejected_s", 3.0):
                     log_failsafe("camera overexposed beyond allowed window", now,
                                  (now - frame_time) * 1000, inference_elapsed * 1000,
                                  (now - previous_time) * 1000)
                     break
                 continue
             rejected_since = None
+            decision_now = (
+                mission_started_at + camera_stream.media_time_s
+                if args.sitl_replay_actuators else now
+            )
             missing_buoy_error = (
                 None if mission.state.value in ("DONE", "SAFE_STOP")
-                else safety.check_buoy_visibility(fresh_detections, now)
+                else safety.check_buoy_visibility(fresh_detections, decision_now)
             )
             if missing_buoy_error:
                 if args.video:
-                    mission.safe_stop(missing_buoy_error, now)
+                    mission.safe_stop(missing_buoy_error, decision_now)
                 else:
                     log_failsafe(missing_buoy_error, now,
                                  (now - frame_time) * 1000, inference_elapsed * 1000,
@@ -467,11 +560,20 @@ def main(argv: list[str] | None = None) -> int:
                 if synced is not None:
                     telemetry = synced
                     sync_offset_ms = (synced.timestamp - frame_time) * 1000
+            decision_telemetry = _camera_navigation_telemetry(telemetry)
             decision = mission.step(
-                detections, frame, now, heading_deg=telemetry.heading_deg,
+                detections, frame, decision_now,
+                heading_deg=decision_telemetry.heading_deg,
                 content_rect=content_rect,
             )
             dt, previous_time = now - previous_time, now
+            controller_dt = (
+                1.0 / (
+                    camera_stream.sample_rate_hz
+                    or config["perception"]["control_rate_hz"]
+                )
+                if args.sitl_replay_actuators else dt
+            )
             # Monitor tiga siklus lambat berurutan; satu spike saja tidak langsung stop.
             consecutive_control_overruns = _update_control_overrun_streak(
                 dt, control_period_s, consecutive_control_overruns,
@@ -482,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
                     "for 3 consecutive frames"
                 )
                 print(f"[safety] {reason}; entering SAFE_STOP")
-                decision = mission.safe_stop(reason, now)
+                decision = mission.safe_stop(reason, decision_now)
             if args.video and missing_buoy_error:
                 decision = replace(decision, reason=missing_buoy_error)
             if link and not telemetry_now.heartbeat_ok:
@@ -494,12 +596,12 @@ def main(argv: list[str] | None = None) -> int:
                     telemetry = synced or telemetry_now
                     sync_offset_ms = (telemetry.timestamp - frame_time) * 1000
                 if not telemetry_now.heartbeat_ok:
-                    decision = mission.safe_stop("MAVLink heartbeat lost", now)
+                    decision = mission.safe_stop("MAVLink heartbeat lost", decision_now)
                 else:
                     print("[mavlink] Reconnected; resuming mission")
             safety_error = safety.check_runtime(telemetry_now, now) if link else None
             if safety_error:
-                decision = mission.safe_stop(safety_error, now)
+                decision = mission.safe_stop(safety_error, decision_now)
             if link and telemetry_now.manual_override_active and not operator_took_over:
                 # The plan requires manual takeover to regain authority, so stop
                 # overriding and release the RC channels to the pilot.
@@ -507,27 +609,30 @@ def main(argv: list[str] | None = None) -> int:
                 operator_took_over = True
                 print("[safety] Operator manual override; RC control released to pilot")
             recovery = safety.recover(
-                decision, fresh_detections, telemetry, now, frame.shape[1])
+                decision, fresh_detections, decision_telemetry,
+                decision_now, frame.shape[1])
             obstacle = None
             if decision.state.value != "SAFE_STOP":
-                obstacle = safety.avoid_obstacle(decision, fresh_detections, frame.shape, now)
+                obstacle = safety.avoid_obstacle(
+                    decision, fresh_detections, frame.shape, decision_now)
             if obstacle is not None and obstacle.stop:
-                decision = mission.safe_stop(obstacle.reason, now)
+                decision = mission.safe_stop(obstacle.reason, decision_now)
             elif obstacle is not None:
                 decision = replace(decision, target_x=obstacle.target_x,
                                    speed_hint=obstacle.speed_hint, reason=obstacle.reason)
                 recovery = replace(recovery, level=obstacle.level)
             elif recovery.stop and recovery.reason != "no initial visual target":
-                decision = mission.safe_stop(recovery.reason, now)
+                decision = mission.safe_stop(recovery.reason, decision_now)
             elif recovery.target_x is not None or recovery.reason == "no initial visual target":
                 decision = replace(decision, target_x=recovery.target_x,
                                    speed_hint=recovery.speed_hint, reason=recovery.reason)
-            command = controller.compute(decision, detections, frame.shape, dt)
+            command = controller.compute(decision, detections, frame.shape, controller_dt)
             stall = safety.stall_response(command.throttle_pwm, telemetry, now) if link else None
             if stall and (stall.stop or stall.reverse):
                 reason = stall.reason or "reverse recovery is disabled"
-                decision = mission.safe_stop(reason, now)
-                command = controller.compute(decision, detections, frame.shape, dt)
+                decision = mission.safe_stop(reason, decision_now)
+                command = controller.compute(
+                    decision, detections, frame.shape, controller_dt)
             target_zone = None
             if decision.target_x is not None:
                 zone_scale = frame.shape[1] / config["control"]["frame_width"]
@@ -546,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 progress.update(
                     "Dry-run" if args.dry_run else "Run tanpa aktuator",
-                    now - mission_started_at,
+                    decision_now - mission_started_at,
                     detail=f"state={decision.state.value}, gate={mission.gates_passed}/"
                     f"{config['mission']['gates_required']}, deteksi={len(fresh_detections)}, "
                     f"recovery={recovery.level}, steer={command.steering_pwm}, "
@@ -556,13 +661,13 @@ def main(argv: list[str] | None = None) -> int:
             if link:
                 progress.update(
                     "Misi",
-                    now - mission_started_at,
+                    decision_now - mission_started_at,
                     detail=f"state={decision.state.value}, gate={mission.gates_passed}/"
                     f"{config['mission']['gates_required']}, deteksi={len(fresh_detections)}, "
                     f"recovery={recovery.level}, loop={1 / max(dt, 0.001):.1f} FPS, "
                     f"aksi={decision.reason}",
                 )
-            logger.writerow([round(now - mission.started_at, 3), decision.state.value, mission.gates_passed,
+            logger.writerow([round(decision_now - mission.started_at, 3), decision.state.value, mission.gates_passed,
                              decision.target_label or "", decision.target_x,
                              command.steering_pwm, command.throttle_pwm, target_zone,
                              config["control"]["kp"], config["control"]["kd"],
@@ -626,7 +731,8 @@ def main(argv: list[str] | None = None) -> int:
                     if video_writer is None:
                         video_path = log_dir / (log_path.stem + ".mp4")
                         height, width = frame.shape[:2]
-                        writer_fps = getattr(camera_stream, "fps", config["camera"]["fps"])
+                        writer_fps = _video_writer_fps(
+                            camera_stream, config["camera"]["fps"])
                         video_writer = create_mp4_writer(
                             video_path, writer_fps, (width, height))
                     video_writer.write(frame)
@@ -639,11 +745,22 @@ def main(argv: list[str] | None = None) -> int:
                         break
     finally:
         # Pastikan link/kamera/file ditutup meski loop berhenti karena error atau sinyal.
+        pending_error = sys.exc_info()[1]
+        shutdown_error = None
         if interrupted and not stop_recorded:
             log_failsafe("operator interrupt requested stop", time.monotonic())
         if link and not operator_took_over:
             try:
-                link.send_rc(config["control"]["steering_pwm_center"], config["control"]["throttle_pwm_stop"])
+                if args.sitl_replay_actuators:
+                    if _finish_sitl_replay(link, config):
+                        print("[mavlink] SITL replay ended; DISARM confirmed by autopilot")
+                else:
+                    link.send_rc(
+                        config["control"]["steering_pwm_center"],
+                        config["control"]["throttle_pwm_stop"],
+                    )
+            except Exception as error:
+                shutdown_error = error
             finally:
                 link.close()
         camera_stream.close()
@@ -662,6 +779,17 @@ def main(argv: list[str] | None = None) -> int:
                     transition.reason,
                 ])
         cv2.destroyAllWindows()
+        if shutdown_error is not None:
+            if args.sitl_replay_actuators:
+                message = (
+                    "Could not confirm DISARM after local SITL replay; "
+                    f"check Mission Planner manually: {shutdown_error}"
+                )
+            else:
+                message = f"Could not send neutral RC command during shutdown: {shutdown_error}"
+            if pending_error is None:
+                raise RuntimeError(message) from shutdown_error
+            print(f"[mavlink] {message}", file=sys.stderr)
     progress.finish(
         f"Run selesai: state={mission.state.value}, gate={mission.gates_passed}/"
         f"{config['mission']['gates_required']}, foto_sy={'ya' if mission.photo_taken else 'tidak'}; "

@@ -4,7 +4,10 @@ import time
 from pymavlink import mavutil
 
 from usv.hardware import devices
-from usv.hardware.devices import MavlinkLink, TelemetryHistory, wait_autopilot_heartbeat
+from usv.hardware.devices import (
+    SITL_MOTORBOAT_PROFILE_PARAMETERS, MavlinkLink, TelemetryHistory,
+    wait_autopilot_heartbeat,
+)
 from usv.hardware.ports import PortCandidate
 
 
@@ -374,52 +377,57 @@ def test_telemetry_history_returns_closest_sample_within_tolerance():
     assert len(history) == 0
 
 
-def test_sitl_output_mapping_reads_required_differential_thrust_parameters():
-    connection = FakeParameterConnection({
-        "SERVO1_FUNCTION": 73,
-        "SERVO3_FUNCTION": 74,
-    })
+def test_sitl_profile_reads_frame_rc_calibration_and_environment_parameters():
+    connection = FakeParameterConnection(SITL_MOTORBOAT_PROFILE_PARAMETERS.copy())
     link = make_link(connection)
 
-    assert link.verify_sitl_boat_output_mapping() == {
-        "SERVO1_FUNCTION": 73.0,
-        "SERVO3_FUNCTION": 74.0,
-    }
-    assert connection.mav.requests == [
-        "SERVO1_FUNCTION", "SERVO3_FUNCTION",
-    ]
+    assert link.verify_sitl_boat_profile() == SITL_MOTORBOAT_PROFILE_PARAMETERS
+    assert connection.mav.requests == list(SITL_MOTORBOAT_PROFILE_PARAMETERS)
 
 
-def test_sitl_output_mapping_accepts_separate_steering_and_throttle():
-    connection = FakeParameterConnection({
-        "SERVO1_FUNCTION": 26,
-        "SERVO3_FUNCTION": 70,
-    })
-    link = make_link(connection)
-
-    assert link.verify_sitl_boat_output_mapping() == {
-        "SERVO1_FUNCTION": 26.0,
-        "SERVO3_FUNCTION": 70.0,
-    }
-
-
-def test_sitl_output_mapping_rejects_mixed_functions_without_writing_parameters():
-    connection = FakeParameterConnection({
-        "SERVO1_FUNCTION": 26,
-        "SERVO3_FUNCTION": 74,
-    })
+def test_sitl_profile_rejects_twin_thruster_skid_functions_as_wrong_model():
+    parameters = SITL_MOTORBOAT_PROFILE_PARAMETERS.copy()
+    parameters.update({"SERVO1_FUNCTION": 73, "SERVO3_FUNCTION": 74})
+    connection = FakeParameterConnection(parameters)
     link = make_link(connection)
 
     try:
-        link.verify_sitl_boat_output_mapping()
+        link.verify_sitl_boat_profile()
     except ValueError as error:
-        assert "Unsupported SITL output mapping" in str(error)
+        assert "SERVO1_FUNCTION=73 (expected 26)" in str(error)
+        assert "No RC override has been sent" in str(error)
+    else:
+        raise AssertionError("twin-thruster skid profile should be rejected")
+
+
+def test_sitl_profile_rejects_different_simulation_environment():
+    parameters = SITL_MOTORBOAT_PROFILE_PARAMETERS.copy()
+    parameters["SIM_WIND_SPD"] = 0.0
+    connection = FakeParameterConnection(parameters)
+    link = make_link(connection)
+
+    try:
+        link.verify_sitl_boat_profile()
+    except ValueError as error:
+        assert "SIM_WIND_SPD=0 (expected 3)" in str(error)
+    else:
+        raise AssertionError("different SITL wind profile should be rejected")
+
+
+def test_sitl_profile_rejects_mixed_functions_without_writing_parameters():
+    parameters = SITL_MOTORBOAT_PROFILE_PARAMETERS.copy()
+    parameters["SERVO1_FUNCTION"] = 73
+    connection = FakeParameterConnection(parameters)
+    link = make_link(connection)
+
+    try:
+        link.verify_sitl_boat_profile()
+    except ValueError as error:
+        assert "SITL profile mismatch" in str(error)
         assert "No RC override has been sent" in str(error)
     else:
         raise AssertionError("incorrect SITL output mapping should be rejected")
-    assert connection.mav.requests == [
-        "SERVO1_FUNCTION", "SERVO3_FUNCTION",
-    ]
+    assert connection.mav.requests == list(SITL_MOTORBOAT_PROFILE_PARAMETERS)
 
 
 def test_read_parameter_times_out_when_autopilot_does_not_reply():

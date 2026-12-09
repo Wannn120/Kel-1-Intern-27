@@ -123,6 +123,9 @@ bash scripts/usv.sh replay --video video/lintasan.mp4 --output output/replay --s
 # Preview replay
 bash scripts/usv.sh replay --video video/lintasan.mp4 --backend openvino --display
 
+# Default replay memakai sampling 15 Hz dan safety/recovery seperti jalur SITL.
+# Tambahkan --all-frames hanya untuk analisis setiap frame, bukan pembanding SITL.
+
 # Replay contoh dengan output dan preview
 bash scripts/usv.sh dummy
 
@@ -181,7 +184,24 @@ mencapai `DONE`, throttle dinetralkan sebentar lalu DISARM diminta otomatis.
 `SAFE_STOP`, kegagalan, dan takeover yang terdeteksi oleh channel RC tidak memicu
 DISARM otomatis. Tanpa konfigurasi `operator_override_channel`, aplikasi tidak
 dapat mendeteksi takeover manual.
-Runner `sitl` hanya untuk SITL lokal—jangan arahkan ke Pixhawk/kapal fisik.
+Khusus replay `sitl`, akhir video, `SAFE_STOP`, maupun akhir proses juga
+mengirim throttle neutral lalu meminta DISARM dan memeriksa konfirmasi
+Mission Planner; jika gagal, periksa status DISARM secara manual. Replay
+memeriksa profil penuh ArduRover `motorboat` dengan `SERVO1_FUNCTION=26`
+(steering) dan `SERVO3_FUNCTION=70` (throttle), termasuk frame, RC, kalibrasi
+servo, dan parameter lingkungan. Profil skid `73/74` berbeda dan tidak
+digunakan. Mode harus `MANUAL`; kecepatan awal ditampilkan sebagai diagnostik
+dan tidak membatasi start replay. Heading tidak diperiksa atau digunakan untuk
+navigasi. Atur/reset profil dan samakan
+home/parameter fisika bila ingin
+membandingkan lintasan peta; heading tidak diperiksa atau digunakan untuk
+navigasi. Arahkan kapal manual ke arena. Jika SITL sudah ARM, runner melanjutkan
+tanpa mengirim ARM lagi; saat replay berakhir, DISARM otomatis tetap dilakukan.
+Runner `sitl` hanya untuk SITL lokal—jangan
+arahkan ke Pixhawk/kapal fisik. Replay memakai clock media dan `dt` tetap serta
+mengabaikan heading telemetri untuk keputusan navigasi; lintasan fisik tetap
+dapat berbeda jika firmware, lokasi home, parameter fisika, video, atau hasil
+deteksi berbeda.
 Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
 
 ## 5. Hasil dan troubleshooting
@@ -191,7 +211,7 @@ Lakukan uji bench dengan propeller dilepas/diisolasi sebelum uji air.
   memakai video dan model yang sama. Pastikan misi tidak masuk `SAFE_STOP` karena
   keterlambatan loop; bandingkan kolom `state`, `reason`, `inference_ms`,
   `loop_ms`, dan `frame_age_ms` pada `output/logs/run_*.csv`. Loop kontrol
-  berjalan pada 10 Hz; jika PC tidak sanggup menjaga ritme, tiga overrun
+  berjalan pada 15 Hz; jika PC tidak sanggup menjaga ritme, tiga overrun
   berturut-turut saat aktuator aktif akan menghentikan misi.
 - Setelah benchmark video, uji kamera NUC tanpa aktuator:
   `.\usv.cmd run --camera 0 --dry-run --no-display`. Ini menguji jalur live

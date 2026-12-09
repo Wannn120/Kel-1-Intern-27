@@ -34,14 +34,19 @@ Thread capture yang menyimpan **hanya frame terbaru** (tanpa antrean) beserta
 
 ### 6.5 `VideoFileFrames`
 
-Membaca video replay mengikuti clock media dan timestamp frame sumber. `restart()`
-mengembalikan posisi ke frame pertama dan memulai clock tepat sebelum misi,
-sehingga warm-up/preflight tidak menghabiskan video. Jika inferensi terlambat,
-frame yang sudah kedaluwarsa dilewati agar durasi perintah tetap mengikuti
-durasi video, bukan melambat sesuai kecepatan CPU. Timestamp frame memakai
-waktu frame benar-benar dikirim oleh decoder agar failsafe tidak menganggap
-frame baru stale hanya karena deadline media terlewat. Gunakan tool `replay`
-untuk analisis offline yang memproses semua frame.
+Membaca video replay mengikuti clock media dan timestamp frame sumber. Sampling
+tetap dibatasi ke FPS sumber agar frame tidak terduplikasi bila video lebih lambat
+dari laju kontrol. `restart()` mengembalikan posisi ke frame pertama dan memulai
+clock tepat sebelum misi, sehingga warm-up/preflight tidak menghabiskan video.
+Mode SITL mengambil indeks
+frame tetap pada laju kontrol agar perangkat lambat tidak melewati urutan sampel
+berbeda; replay biasa dapat melewati frame basi untuk mengikuti clock media.
+Timestamp frame memakai waktu frame benar-benar dikirim oleh decoder agar
+failsafe tidak menganggap frame baru stale hanya karena deadline media terlewat.
+Mode sampling tetap juga menyediakan `media_time_s` dari indeks frame sumber
+untuk clock FSM SITL, terpisah dari timestamp monotonic yang dipakai failsafe.
+Tool `replay` memakai sampling dan aturan safety/recovery yang sama dengan SITL;
+opsi `--all-frames` memproses setiap frame sumber untuk analisis terpisah.
 
 ### 6.6 `MavlinkLink`
 
@@ -73,6 +78,10 @@ Wrapper MAVLink untuk satu autopilot.
   heartbeat OK, heading/speed jika tersedia) dan **menambahkan** ke `history`.
 - `poll_telemetry()` membaca pesan (bila tanpa service) lalu snapshot.
 - `telemetry_at(timestamp)` → snapshot terdekat untuk frame tertentu.
+- `verify_sitl_boat_profile()` membaca profil ArduRover `motorboat` secara
+  read-only (`SERVO1_FUNCTION=26` steering, `SERVO3_FUNCTION=70` throttle,
+  frame class, RC map, kalibrasi, dan parameter simulasi); mismatch menggagalkan
+  preflight sebelum perintah RC dikirim. Profil skid `73/74` tidak dipakai.
 
 **Pengiriman perintah**
 - `start_background(rate_hz, timeout, steering_center, throttle_stop)` menjalankan

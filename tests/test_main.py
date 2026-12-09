@@ -1,12 +1,19 @@
 import csv
+from types import SimpleNamespace
 import pytest
 
 from usv.main import (
+    _finish_sitl_replay,
     _record_preflight_abort,
+    _sitl_replay_mode_error,
+    _camera_navigation_telemetry,
+    _start_arm_state_error,
     _update_control_overrun_streak,
+    _video_writer_fps,
     _warmup_detector,
     main,
 )
+from usv.core.types import VehicleTelemetry
 
 
 def test_preflight_abort_writes_transition_log(tmp_path):
@@ -36,6 +43,15 @@ def test_detector_warmup_runs_once_and_returns_elapsed_time():
     assert elapsed >= 0
 
 
+def test_video_writer_fps_matches_actual_replay_sampling_rate():
+    sampled = SimpleNamespace(sample_rate_hz=15.0, fps=29.97)
+    unsampled = SimpleNamespace(sample_rate_hz=None, fps=29.97)
+
+    assert _video_writer_fps(sampled, 30.0) == 15.0
+    assert _video_writer_fps(unsampled, 30.0) == 29.97
+    assert _video_writer_fps(object(), 30.0) == 30.0
+
+
 def test_control_loop_overrun_requires_three_consecutive_missed_budgets():
     """A timely cycle resets the consecutive-overrun safety counter."""
     period = 0.1
@@ -47,6 +63,89 @@ def test_control_loop_overrun_requires_three_consecutive_missed_budgets():
     streak = _update_control_overrun_streak(0.17, period, streak)
     assert streak == 2
     assert _update_control_overrun_streak(0.16, period, streak) == 3
+
+
+def test_sitl_replay_requires_manual_mode():
+    assert _sitl_replay_mode_error(0) is None
+    assert _sitl_replay_mode_error(3) == (
+        "SITL replay requires ArduRover MANUAL mode (custom_mode=0)"
+    )
+    assert _sitl_replay_mode_error(None) is not None
+
+
+def test_camera_navigation_telemetry_discards_heading_but_preserves_other_data():
+    telemetry = VehicleTelemetry(
+        heading_deg=78.0, speed_mps=0.05, battery_remaining_pct=85, heartbeat_ok=True
+    )
+
+    navigation_telemetry = _camera_navigation_telemetry(telemetry)
+
+    assert navigation_telemetry.heading_deg is None
+    assert navigation_telemetry.speed_mps == telemetry.speed_mps
+    assert navigation_telemetry.battery_remaining_pct == telemetry.battery_remaining_pct
+    assert navigation_telemetry.heartbeat_ok == telemetry.heartbeat_ok
+
+
+def test_sitl_prearmed_state_can_continue_without_rearming_or_unexpected_arm():
+    assert _start_arm_state_error(True, preflight_armed=True, allow_prearmed_sitl=True) is None
+    assert _start_arm_state_error(True, preflight_armed=False, allow_prearmed_sitl=True)
+    assert _start_arm_state_error(True, preflight_armed=True, allow_prearmed_sitl=False)
+    assert _start_arm_state_error(False, preflight_armed=False, allow_prearmed_sitl=False) is None
+    assert _start_arm_state_error(False, preflight_armed=True, allow_prearmed_sitl=True)
+
+
+def test_sitl_replay_finish_neutralizes_and_confirms_disarm(monkeypatch):
+    class Link:
+        armed = True
+
+        def __init__(self):
+            self.commands = []
+
+        def send_rc(self, steering, throttle):
+            self.commands.append(("neutral", steering, throttle))
+
+        def poll_telemetry(self):
+            return type("Telemetry", (), {"armed": self.armed})()
+
+        def set_armed(self, armed, _timeout):
+            self.commands.append(("armed", armed))
+            self.armed = armed
+
+    link = Link()
+    monkeypatch.setattr("usv.main.time.sleep", lambda _seconds: None)
+    config = {
+        "control": {"steering_pwm_center": 1500, "throttle_pwm_stop": 1500},
+        "safety": {"finish_neutral_hold_s": 1.0, "preflight_timeout_s": 2.0},
+    }
+
+    assert _finish_sitl_replay(link, config) is True
+    assert link.commands == [("neutral", 1500, 1500), ("armed", False)]
+    assert link.armed is False
+
+
+def test_sitl_replay_finish_does_not_repeat_disarm_when_already_disarmed(monkeypatch):
+    class Link:
+        def __init__(self):
+            self.commands = []
+
+        def send_rc(self, steering, throttle):
+            self.commands.append(("neutral", steering, throttle))
+
+        def poll_telemetry(self):
+            return type("Telemetry", (), {"armed": False})()
+
+        def set_armed(self, *_args):
+            raise AssertionError("already-disarmed SITL should not get another command")
+
+    link = Link()
+    monkeypatch.setattr("usv.main.time.sleep", lambda _seconds: None)
+    config = {
+        "control": {"steering_pwm_center": 1500, "throttle_pwm_stop": 1500},
+        "safety": {"finish_neutral_hold_s": 1.0, "preflight_timeout_s": 2.0},
+    }
+
+    assert _finish_sitl_replay(link, config) is False
+    assert link.commands == [("neutral", 1500, 1500)]
 
 
 def test_video_replay_actuators_require_explicit_local_sitl_mode():

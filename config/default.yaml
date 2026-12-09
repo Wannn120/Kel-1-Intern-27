@@ -19,7 +19,7 @@ model:
   input_size: 512  # Ukuran input yang diharapkan model; sesuaikan dengan model terlatih.
 perception:
   backend: openvino  # Backend deteksi utama, misalnya openvino atau hsv sesuai implementasi.
-  control_rate_hz: 10  # Frekuensi loop keputusan; live dapat SAFE_STOP jika loop tertinggal, replay memproses semua frame.
+  control_rate_hz: 15  # Sampling kontrol menangkap gate transien; replay --all-frames memakai FPS sumber.
   hsv_refinement_iou: 0.20  # IoU minimum agar deteksi HSV sekelas boleh memperbaiki box OpenVINO.
 # Pengaturan segmentasi dan penyaringan kandidat untuk backend HSV.
 hsv:
@@ -56,7 +56,7 @@ mavlink:
   heartbeat_timeout_s: 2.0  # Batas usia heartbeat; lebih lama dianggap koneksi hilang.
   probe_timeout_s: 0.8  # Waktu maksimum menunggu heartbeat dari satu kandidat.
   discovery_timeout_s: 5.0  # Total budget discovery serial, TCP, dan UDP dalam detik.
-  command_rate_hz: 10  # Frekuensi pengiriman RC override selama service berjalan.
+  command_rate_hz: 15  # Selaraskan pengiriman RC override dengan laju kontrol default.
   telemetry_history_size: 120  # Jumlah snapshot telemetry yang disimpan untuk pencocokan frame.
   telemetry_sync_tolerance_s: 0.25  # Selisih waktu maksimum frame-telemetry yang dianggap cocok.
   steering_channel: 1  # Nomor input RC autopilot untuk perintah kemudi; verifikasi mapping fisik.
@@ -85,6 +85,7 @@ control:
   adaptive_far_distance_m: 4.0  # Jarak di atas nilai ini dianggap objek jauh untuk adaptasi.
   near_object_steering_gain: 1.5  # Pengali steering saat objek dekat.
   far_object_steering_gain: 0.75  # Pengali steering saat objek jauh.
+  max_steer_error_for_cruise: 0.2  # Error visual maksimum sebelum throttle masuk perlambatan belok penuh.
   reverse_enabled: false  # Jangan aktifkan sebelum ESC dua arah dan arah dorong diuji.
   reverse_pwm: 1450  # PWM pulsa reverse, hanya dipakai jika reverse_enabled true.
   reverse_pulse_s: 1.0  # Durasi satu pulsa reverse dalam detik.
@@ -93,6 +94,9 @@ mission:
   gates_required: 3  # Jumlah gate yang harus dilewati sebelum tahap misi berikutnya.
   gate_near_height_ratio: 0.10  # Rasio tinggi box untuk menandai gate sudah dekat.
   gate_near_confirm_frames: 3  # Jumlah deteksi segar berturut-turut untuk konfirmasi gate dekat.
+  gate_single_green_x: 236  # Posisi gambar bg saat hanya buoy hijau yang terdeteksi.
+  gate_single_red_x: 276  # Posisi gambar br saat hanya buoy merah yang terdeteksi.
+  gate_route_offset_fraction: 0.08  # Offset gate kanan-kiri-kanan; dibatasi tetap di dalam bukaan.
   gate_missing_frames: 5  # Jumlah frame tanpa gate sebelum FSM menganggapnya hilang.
   gate_lockout_s: 2.0  # Waktu minimum antar penghitungan gate agar tidak terhitung ganda.
   use_metric_distance: false  # Aktifkan estimasi jarak dalam meter hanya setelah kalibrasi.
@@ -112,11 +116,11 @@ mission:
   black_pass_s: 2.0  # Durasi manuver melewati buoy hitam dalam detik.
   black_exit_confirm_frames: 3  # Deteksi bk di sisi kiri berturut-turut sebelum dianggap terlewati.
   black_exit_x_ratio: 0.15  # Posisi tengah box bk harus berada di 15% paling kiri frame.
-  black_arc_steer_bias: -0.25  # Bias steering kiri setelah bk clear untuk mencari target berikutnya.
-  black_heading_hold_gain: 0.35  # Gain koreksi heading saat bk hilang, sebagai fallback.
+  black_arc_steer_bias: -0.60  # Busur kiri lebih tajam setelah bk sampai be terdeteksi visual.
+  black_heading_hold_gain: 0.35  # Jalur heading opsional; tidak digunakan runtime kamera.
   blue_confirm_frames: 3  # Deteksi buoy biru berturut-turut sebelum target finish dikonfirmasi.
-  arc_search_heading_deg: 90.0  # Batas perubahan heading saat mencari be sebelum SEARCH terbatas.
-  arc_heading_hold_gain: 0.80  # Gain koreksi heading saat mengikuti busur menuju be.
+  arc_search_heading_deg: 90.0  # Batas heading opsional; runtime kamera memakai waypoint dan batas waktu.
+  arc_heading_hold_gain: 0.80  # Jalur heading opsional; tidak digunakan runtime kamera.
   arc_no_heading_timeout_s: 12.0  # Batas waktu busur bila telemetry heading tidak tersedia.
   search_timeout_s: 8.0  # Batas durasi pencarian target sebelum misi menghentikan pencarian.
   finish_area_ratio: 0.48  # Rasio luas box finish untuk menandai target sudah dekat.
@@ -135,11 +139,12 @@ mission:
   obstacle_avoid_s: 2.0  # Lama manuver penghindaran obstacle dalam detik.
   obstacle_avoid_fraction: 0.50  # Besar bias belok saat manuver penghindaran.
 speed:
-  minimum_pwm: 1520  # Batas bawah PWM maju pada profil speed; bukan nilai universal ESC.
+  minimum_pwm: 1540  # Di log SITL, 1520 menghasilkan SERVO3=1500 (netral); kalibrasikan ulang untuk ESC/kapal lain.
+  turn_slowdown: 0.35  # Fraksi pengurangan throttle saat error visual menuntut belokan besar.
   cruise_pwm: 1580  # PWM jelajah untuk fase lintasan umum.
   maximum_pwm: 1650  # Batas atas PWM yang dipakai profil kecepatan misi.
   black_pass_pwm: 1550  # PWM maju saat melewati buoy hitam.
   arc_pwm: 1540  # PWM maju saat mengikuti busur atau melakukan SEARCH.
   finish_approach_pwm: 1540  # PWM maju saat mendekati buoy finish.
-  finish_push_pwm: 1530  # Nilai PWM fase dorongan akhir; saat ini hanya divalidasi, belum dikirim controller.
+  finish_push_pwm: 1540  # Nilai PWM fase dorongan akhir; saat ini hanya divalidasi, belum dikirim controller.
 # Ambang safety berada di config/failsafe.yaml (overlay otomatis).

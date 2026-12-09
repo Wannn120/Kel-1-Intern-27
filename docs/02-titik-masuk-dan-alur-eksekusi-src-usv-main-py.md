@@ -32,8 +32,9 @@ terminal setiap frame.
 3. **Muat konfigurasi** (`load_config`) lalu terapkan override CLI (`--backend`,
    `--connection`, profil `--sitl`).
 4. **Mode `--check-connection`**: buka `MavlinkLink`, verifikasi heartbeat
-   (khusus `--sitl`: autopilot ID 3 + tipe Rover/Boat), dan baca mapping
-   `SERVO1_FUNCTION=73` / `SERVO3_FUNCTION=74`; cetak autopilot, baterai,
+   (khusus `--sitl`: autopilot ID 3 + tipe Rover/Boat), dan baca profil
+   ArduRover `motorboat` (`SERVO1_FUNCTION=26` steering /
+   `SERVO3_FUNCTION=70` throttle); cetak autopilot, baterai,
    channel RC input, dan servo output; lalu tutup dan keluar. Tidak mengirim
    RC override atau menulis parameter.
 5. **Siapkan sumber frame**: `cv2.VideoCapture` untuk video, atau `open_camera`
@@ -46,7 +47,7 @@ terminal setiap frame.
    - buka `MavlinkLink`, verifikasi SITL dan mapping output servo (read-only),
    - loop preflight (`safety.check_preflight`) sampai lulus atau timeout,
    - prompt operator (kecuali `--start` atau `require_operator_start: false`),
-   - `link.start_background(...)` untuk service MAVLink 10 Hz.
+   - `link.start_background(...)` untuk service MAVLink 15 Hz.
 10. **`mission.start()`**, tandai hasil preflight berhasil dengan
     `mission.mark_preflight(True, "")`, lalu buka CSV log
     `output/logs/run_*.csv`. Kegagalan preflight menghentikan startup sebelum
