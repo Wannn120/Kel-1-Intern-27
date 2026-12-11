@@ -441,6 +441,7 @@ class MavlinkLink:
                 link.target_component = heartbeat.get_srcComponent()
                 self._service_error = None
                 print(f"[mavlink] Heartbeat system={link.target_system} component={link.target_component}")
+                self._request_rc_stream()
                 return True
             except Exception as error:
                 if link is not None:
@@ -450,6 +451,24 @@ class MavlinkLink:
                         print(f"[mavlink] Gagal menutup kandidat: {close_error}")
                 print(f"[mavlink] Kandidat gagal: {error}")
         return False
+
+    def _request_rc_stream(self, rate_hz: float = 20.0) -> None:
+        """Minta autopilot menyiarkan RC_CHANNELS agar switch takeover terbaca cepat.
+
+        Hanya dilakukan bila kanal takeover dikonfigurasi. Best-effort: kegagalan
+        tidak membatalkan koneksi karena autopilot mungkin sudah menyiarkannya.
+        """
+        if getattr(self, "operator_override_channel", None) is None or self.connection is None:
+            return
+        try:
+            self.connection.mav.command_long_send(
+                self.connection.target_system, self.connection.target_component,
+                mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+                float(mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS),
+                1_000_000.0 / rate_hz, 0, 0, 0, 0, 0,
+            )
+        except Exception as error:
+            print(f"[mavlink] Gagal meminta stream RC_CHANNELS: {error}")
 
     def reconnect(self) -> bool:
         """Close the dead link, send neutral, and rediscover a heartbeat.
@@ -480,7 +499,9 @@ class MavlinkLink:
 
     def poll_telemetry(self) -> VehicleTelemetry:
         """Baca pesan antrean apabila layanan latar belum aktif lalu buat snapshot."""
-        if self._service_thread is None:
+        # Thread layanan yang sudah berhenti (misalnya setelah takeover) tidak lagi
+        # membaca pesan, jadi pembacaan dikembalikan ke pemanggil.
+        if self._service_thread is None or not self._service_thread.is_alive():
             self._read_messages()
         return self._telemetry_snapshot()
 
@@ -539,8 +560,11 @@ class MavlinkLink:
                     self.battery_remaining_pct = int(message.battery_remaining)
                     self.last_battery_update = time.monotonic()
                 elif kind == "RC_CHANNELS" and self.operator_override_channel is not None:
-                    pwm = getattr(message, f"chan{self.operator_override_channel}_raw", 0)
-                    self.manual_override_active = pwm >= self.operator_override_pwm
+                    pwm = int(getattr(message, f"chan{self.operator_override_channel}_raw", 0))
+                    # 0 atau UINT16_MAX berarti kanal tidak tersedia; itu bukan switch takeover.
+                    self.manual_override_active = (
+                        800 <= pwm <= 2200 and pwm >= self.operator_override_pwm
+                    )
                 if kind == "RC_CHANNELS":
                     # Nilai di luar rentang PWM lazim dianggap belum tersedia, bukan telemetri valid.
                     self.rc_channels = tuple(
@@ -928,6 +952,14 @@ class MavlinkLink:
         try:
             while not self._service_stop.is_set():
                 self._read_messages()
+                if self.manual_override_active and not self._released:
+                    # Switch takeover terbaca: lepas RC saat itu juga tanpa menunggu loop
+                    # utama (yang bisa tertahan inferensi/kamera) agar pilot langsung
+                    # memegang kemudi dan throttle.
+                    self._released = True
+                    self.release_rc()
+                    print("[safety] Switch takeover terdeteksi; RC dilepas ke pilot")
+                    break
                 now = time.monotonic()
                 if now >= next_send:
                     with self._command_lock:
@@ -968,11 +1000,12 @@ class MavlinkLink:
         command service is stopped so it cannot re-assert neutral, then all
         override channels are released (0 = let the transmitter drive them).
         """
-        if self._released:
-            return
+        already_released = self._released
         self._released = True
         self._stop_service()
-        self.release_rc()
+        # Thread layanan mungkin sudah melepas RC sendiri; jangan kirim ulang.
+        if not already_released:
+            self.release_rc()
 
     def send_rc(self, steering_pwm: int, throttle_pwm: int) -> None:
         """Antrikan PWM atau kirim langsung jika thread pengirim belum aktif."""
@@ -1007,5 +1040,10 @@ class MavlinkLink:
         """Kirim delapan kanal bernilai nol agar autopilot mengembalikan kendali radio."""
         if self.connection is None:
             return
-        self.connection.mav.rc_channels_override_send(
-            self.connection.target_system, self.connection.target_component, *([0] * 8))
+        # Kirim beberapa kali: satu paket hilang di link telemetry tidak boleh membuat
+        # override terakhir bertahan sampai RC_OVERRIDE_TIME habis.
+        for attempt in range(3):
+            self.connection.mav.rc_channels_override_send(
+                self.connection.target_system, self.connection.target_component, *([0] * 8))
+            if attempt < 2:
+                time.sleep(0.02)

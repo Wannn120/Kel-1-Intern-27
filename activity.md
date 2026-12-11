@@ -1,7 +1,7 @@
 # Catatan Aktivitas Proyek
 
 Dokumen ini merangkum percakapan dan perubahan penting pada proyek USV sampai
-9 Desember 2026. Rincian implementasi tetap tersedia di `docs/` dan riwayat
+11 Desember 2026. Rincian implementasi tetap tersedia di `docs/` dan riwayat
 kode lengkap dapat dilihat melalui Git.
 
 ## Ringkasan kebutuhan
@@ -232,3 +232,56 @@ atas; periksa `git status` untuk keadaan worktree terbaru.
   kemudian satu inferensi 464 ms melampaui watchdog frame 300 ms. Ini adalah
   kondisi keterlambatan komputasi yang nyata, sehingga SAFE_STOP dipertahankan
   dan bukan disamarkan dengan memperbesar timeout.
+
+## Pembaruan 11 Desember 2026
+
+### Takeover kemudi lewat remote control (transmitter)
+
+Tujuan: pilot dapat mengambil alih kemudi dan throttle dari remote control saat
+misi otomatis berjalan. Penyebab takeover sebelumnya tidak berfungsi: kode
+deteksi sudah ada, tetapi `mavlink.operator_override_channel` bernilai `null`
+sehingga switch tidak pernah dipantau. Stik kemudi/throttle sendiri tidak dapat
+dipakai sebagai pemicu karena RC override dari companion computer menggantikan
+input kanal 1 dan 3 di autopilot (nilai itu juga yang dilaporkan lewat
+`RC_CHANNELS`); pemicunya harus switch pada kanal lain.
+
+File yang diubah:
+
+- `config/default.yaml`
+  - `mavlink.operator_override_channel` diubah dari `null` menjadi `7`.
+    Nomor kanal ini asumsi awal dan harus disesuaikan dengan switch fisik di
+    transmitter. `operator_override_pwm` tetap 1800. Validasi di
+    `core/config.py` tidak diubah; kanal takeover tetap tidak boleh sama dengan
+    kanal steering/throttle.
+- `src/usv/hardware/devices.py` (`MavlinkLink`)
+  - `_service_loop`: bila switch takeover terbaca, thread pengirim RC langsung
+    menandai `_released`, mengirim `release_rc()`, lalu berhenti. Sebelumnya
+    pelepasan menunggu loop utama yang dapat tertahan inferensi/kamera.
+  - `_read_messages`: nilai kanal takeover hanya dianggap aktif bila berada di
+    rentang PWM valid (800-2200) dan >= `operator_override_pwm`. Nilai 0 atau
+    65535 (kanal tidak tersedia) tidak lagi memicu takeover palsu.
+  - `_request_rc_stream` (baru) dipanggil dari `_open_connection` setelah
+    heartbeat: meminta `RC_CHANNELS` 20 Hz lewat `MAV_CMD_SET_MESSAGE_INTERVAL`.
+    Hanya dikirim bila kanal takeover dikonfigurasi dan bersifat best-effort
+    (kegagalan tidak membatalkan koneksi).
+  - `release_rc`: paket override nol dikirim 3 kali (jeda 20 ms) agar satu paket
+    yang hilang di link telemetry tidak menahan override terakhir.
+  - `hand_over_control`: tidak lagi return awal bila sudah `_released`; tetap
+    menghentikan thread layanan, tetapi tidak mengirim rilis dua kali.
+  - `poll_telemetry`: membaca pesan sendiri bila thread layanan tidak ada atau
+    sudah berhenti, sehingga telemetry tidak basi setelah takeover.
+- `tests/test_mavlink_service.py`: ditambahkan empat tes, yaitu takeover dari
+  thread layanan menghentikan override, nilai kanal 0/65535 diabaikan, switch di
+  bawah ambang tidak memicu takeover, dan stream `RC_CHANNELS` hanya diminta
+  bila kanal takeover dikonfigurasi.
+
+Perilaku yang tidak berubah: takeover melepas kemudi dan throttle sekaligus,
+bersifat permanen sampai program dijalankan ulang, dan `main.py` tetap mengubah
+misi ke `SAFE_STOP` serta menolak start bila switch sudah aktif saat preflight.
+
+Status verifikasi: tes baru dan suite lengkap **belum dijalankan** setelah
+perubahan ini. Jalankan `.\usv.cmd test -q` lebih dulu. Sebelum uji air, cek
+nilai `RC input PWM` kanal switch dengan `.\usv.cmd check` (balik switch dan
+pastikan nilainya naik >= 1800), lalu uji di SITL atau di darat tanpa propeller.
+Unit test memakai koneksi palsu, sehingga tidak membuktikan respons autopilot
+atau kapal yang sebenarnya.
