@@ -4,6 +4,7 @@ import time
 from pymavlink import mavutil
 
 from usv.hardware import devices
+from usv.core.config import load_config
 from usv.hardware.devices import (
     SITL_MOTORBOAT_PROFILE_PARAMETERS, MavlinkLink, TelemetryHistory,
     wait_autopilot_heartbeat,
@@ -383,6 +384,81 @@ def test_sitl_profile_reads_frame_rc_calibration_and_environment_parameters():
 
     assert link.verify_sitl_boat_profile() == SITL_MOTORBOAT_PROFILE_PARAMETERS
     assert connection.mav.requests == list(SITL_MOTORBOAT_PROFILE_PARAMETERS)
+
+
+def live_boat_parameters():
+    parameters = {
+        "RCMAP_ROLL": 2,
+        "RCMAP_THROTTLE": 4,
+        "RC2_MIN": 1100,
+        "RC2_TRIM": 1540,
+        "RC2_MAX": 1900,
+        "RC4_MIN": 1000,
+        "RC4_TRIM": 1520,
+        "RC4_MAX": 2000,
+        "SERVO5_MIN": 1100,
+        "SERVO5_TRIM": 1500,
+        "SERVO5_MAX": 1900,
+        "SERVO6_MIN": 1000,
+        "SERVO6_TRIM": 1500,
+        "SERVO6_MAX": 2000,
+    }
+    for channel in range(1, 17):
+        parameters[f"SERVO{channel}_FUNCTION"] = 0
+    parameters["SERVO5_FUNCTION"] = 26
+    parameters["SERVO6_FUNCTION"] = 70
+    return parameters
+
+
+def test_live_boat_mapping_is_detected_and_calibration_adapted_read_only():
+    connection = FakeParameterConnection(live_boat_parameters())
+    link = make_link(connection)
+    config = load_config()
+
+    mapping = link.auto_configure_live_boat(config)
+
+    assert mapping["steering_rc_channel"] == 2
+    assert mapping["throttle_rc_channel"] == 4
+    assert mapping["steering_servo_output"] == 5
+    assert mapping["throttle_servo_output"] == 6
+    assert config["mavlink"]["steering_channel"] == 2
+    assert config["mavlink"]["throttle_channel"] == 4
+    assert config["control"]["steering_pwm_center"] == 1540
+    assert config["control"]["throttle_pwm_stop"] == 1520
+    assert config["control"]["throttle_pwm_min"] == 1520
+    assert link.steering_channel == 2
+    assert link.throttle_channel == 4
+    assert connection.mav.commands == []
+    assert all(not name.endswith(("_SET", "_SAVE")) for name in connection.mav.requests)
+
+
+def test_live_boat_mapping_rejects_non_ardupilot_without_sending_rc():
+    connection = FakeParameterConnection({})
+    link = make_link(connection)
+    link.autopilot_id = 12
+
+    try:
+        link.auto_configure_live_boat(load_config())
+    except ValueError as error:
+        assert "only ArduPilot Rover/Boat" in str(error)
+        assert connection.mav.commands == []
+    else:
+        raise AssertionError("unsupported autopilot must not be auto-configured")
+
+
+def test_live_boat_mapping_rejects_duplicate_servo_functions_without_rc_output():
+    parameters = live_boat_parameters()
+    parameters["SERVO7_FUNCTION"] = 26
+    connection = FakeParameterConnection(parameters)
+    link = make_link(connection)
+
+    try:
+        link.auto_configure_live_boat(load_config())
+    except ValueError as error:
+        assert "Could not uniquely detect" in str(error)
+        assert connection.mav.commands == []
+    else:
+        raise AssertionError("ambiguous servo mapping must fail closed")
 
 
 def test_sitl_profile_rejects_twin_thruster_skid_functions_as_wrong_model():

@@ -13,8 +13,12 @@
 4. Validasi menyeluruh (lihat tabel di bawah).
 
 `apply_sitl_profile(config)` hanya mengubah `mavlink.connection` ke
-`tcp:127.0.0.1:5762` dan `mavlink.mapping_confirmed` ke `true` **di memori
-proses**; tidak menulis YAML/parameter.
+`tcp:127.0.0.1:5762` **di memori proses**; tidak menulis YAML/parameter.
+Saat live ArduPilot, aplikasi membaca mapping RC, fungsi output servo, dan
+kalibrasi MIN/TRIM/MAX melalui MAVLink lalu menyesuaikan batas perintah di
+memori saja. Parameter yang tidak dikenal atau mapping ambigu ditolak sebelum
+RC override. Pemeriksaan software tidak dapat memverifikasi kabel atau arah
+dorong fisik.
 
 ### Aturan validasi penting
 

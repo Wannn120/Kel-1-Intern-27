@@ -49,7 +49,6 @@ hsv:
   # Rentang warna HSV terpisah di config/hsv_ranges.yaml dan digabung saat konfigurasi dimuat.
 mavlink:
   connection: auto  # auto mencari serial/TCP/UDP; atau isi endpoint MAVLink tertentu.
-  mapping_confirmed: false  # Tetap false sampai channel dan PWM fisik diuji serta dicatat.
   baud_rates: [57600, 115200, 921600]  # Baud rate yang dicoba saat discovery port serial.
   tcp_endpoints: [tcp:127.0.0.1:5762, tcp:127.0.0.1:5763]  # Endpoint TCP SITL lokal yang dicoba.
   udp_endpoints: [udp:127.0.0.1:14550, udp:127.0.0.1:14551, udp:127.0.0.1:14552]  # Endpoint UDP yang dicoba.

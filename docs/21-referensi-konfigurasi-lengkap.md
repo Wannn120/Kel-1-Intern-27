@@ -20,7 +20,7 @@
 `square.{epsilon,maximum_aspect_error,minimum_solidity}`, `ranges.<label>[].{lower,upper}`.
 
 ### `mavlink`
-`connection`, `mapping_confirmed`, `baud_rates`, `tcp_endpoints`, `udp_endpoints`,
+`connection`, `baud_rates`, `tcp_endpoints`, `udp_endpoints`,
 `heartbeat_timeout_s`, `probe_timeout_s`, `discovery_timeout_s`, `command_rate_hz`,
 `telemetry_history_size`, `telemetry_sync_tolerance_s`, `steering_channel`,
 `throttle_channel`, `operator_override_channel`, `operator_override_pwm`.

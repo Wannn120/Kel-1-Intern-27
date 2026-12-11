@@ -121,7 +121,7 @@ abu terang, `sy` kuning.
 .\usv.cmd run --video video\lintasan.mp4 --backend hsv --save-video
 
 # Di kapal: runner realMission memakai kamera + flight controller.
-# Mapping, preflight, prompt operator, dan ARM manual tetap diwajibkan.
+# Mapping dibaca otomatis; preflight dan prompt operator tetap diwajibkan.
 .\usv.cmd live --enable-actuators
 
 # Uji replay dan RC override SITL lokal saja; bukan untuk Pixhawk fisik.
@@ -129,8 +129,10 @@ abu terang, `sy` kuning.
 ```
 
 Runner kamera live dan replay SITL meminta konfirmasi operator sebelum ARM, lalu
-menunggu ACK dan heartbeat autopilot. `realMission` memerlukan
-`mavlink.mapping_confirmed: true`; replay video hanya menerima endpoint lokal
+menunggu ACK dan heartbeat autopilot. `realMission` otomatis mendeteksi mapping
+RC dan output servo ArduPilot serta kalibrasi PWM secara read-only; konfigurasi
+yang ambigu atau tidak didukung ditolak sebelum RC override. Pemeriksaan ini
+tidak bisa membuktikan kabel atau arah dorong fisik. Replay video hanya menerima endpoint lokal
 `tcp:127.0.0.1:5762`, profil ArduRover `motorboat` (`SERVO1_FUNCTION=26`
 steering, `SERVO3_FUNCTION=70` throttle), mode MANUAL dan kecepatan awal
 maksimal tidak dibatasi (kecepatan hanya diagnostik). Heading kompas tidak

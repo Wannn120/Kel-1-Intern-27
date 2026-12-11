@@ -183,8 +183,6 @@ def main(argv: list[str] | None = None) -> int:
         config["safety"]["save_video"] = True
     if args.sitl_replay_actuators:
         config["safety"]["require_operator_start"] = True
-    if args.enable_actuators and not config["mavlink"]["mapping_confirmed"]:
-        parser.error("actuators are locked until verified RC channels/PWM are recorded and mavlink.mapping_confirmed is true")
     if args.sitl_replay_actuators:
         print(
             "[SITL replay] OPEN-LOOP: every video frame drives a command update; "
@@ -306,10 +304,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.enable_actuators:
         # Link MAVLink dan preflight hanya diperlukan bila operator meminta output RC.
         progress.stage("Membuka MAVLink dan memeriksa preflight keselamatan")
-        print(
-            "Aktuator aktif. Pastikan area aman; setelah Enter, SITL yang belum "
-            "ARM akan diminta ARM, sementara SITL yang sudah ARM dilanjutkan."
-        )
+        if args.sitl:
+            print(
+                "Aktuator SITL aktif. Setelah Enter, SITL yang belum ARM akan "
+                "diminta ARM; SITL yang sudah ARM dilanjutkan."
+            )
+        else:
+            print(
+                "Aktuator live aktif. Setelah auto-check dan preflight, tekan "
+                "Enter hanya jika kapal dan area uji siap."
+            )
         try:
             link = MavlinkLink(config["mavlink"])
         except Exception as error:
@@ -337,6 +341,45 @@ def main(argv: list[str] | None = None) -> int:
                 raise RuntimeError(reason) from error
             print(f"[mavlink] Canonical motorboat steering/throttle profile OK "
                   f"({len(profile_parameters)} read-only parameters)")
+        else:
+            progress.stage("Mendeteksi mapping RC/servo dan kalibrasi autopilot (read-only)")
+            try:
+                live_mapping = link.auto_configure_live_boat(config)
+            except (TimeoutError, ValueError, ConnectionError) as error:
+                link.close()
+                camera_stream.close()
+                reason = str(error)
+                mission.mark_preflight(False, reason)
+                _record_preflight_abort(
+                    PROJECT_ROOT / config["safety"]["log_directory"], reason,
+                )
+                raise RuntimeError(
+                    f"Mapping aktuator live tidak dapat diverifikasi: {reason}"
+                ) from error
+            print(
+                "[mavlink] Mapping terdeteksi: "
+                f"RC{live_mapping['steering_rc_channel']} -> "
+                f"SERVO{live_mapping['steering_servo_output']} steering, "
+                f"RC{live_mapping['throttle_rc_channel']} -> "
+                f"SERVO{live_mapping['throttle_servo_output']} throttle."
+            )
+            print(
+                "[mavlink] Kalibrasi RC steering "
+                f"{live_mapping['steering_rc_min']}/"
+                f"{live_mapping['steering_rc_trim']}/"
+                f"{live_mapping['steering_rc_max']}; throttle "
+                f"{live_mapping['throttle_rc_min']}/"
+                f"{live_mapping['throttle_rc_trim']}/"
+                f"{live_mapping['throttle_rc_max']} (MIN/TRIM/MAX)."
+            )
+            print(
+                "[mavlink] Kalibrasi RC MIN/TRIM/MAX dimuat ke konfigurasi "
+                "runtime. Tidak ada parameter autopilot yang diubah."
+            )
+            print(
+                "[safety] Pemeriksaan ini membaca konfigurasi, bukan kabel atau "
+                "arah dorong fisik; Enter tetap menjadi konfirmasi operator."
+            )
         deadline = time.monotonic() + config["safety"]["preflight_timeout_s"]
         # Tunggu heartbeat dan telemetry baterai sampai syarat lulus atau timeout.
         while True:

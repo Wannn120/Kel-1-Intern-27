@@ -3,11 +3,10 @@ from usv.core.config import apply_sitl_profile, load_config
 
 def test_sitl_profile_selects_reference_tcp_port_without_persisting_default():
     config = load_config()
-    assert config["mavlink"]["mapping_confirmed"] is False
     apply_sitl_profile(config)
     assert config["mavlink"]["connection"] == "tcp:127.0.0.1:5762"
-    assert config["mavlink"]["mapping_confirmed"] is True
-    assert load_config()["mavlink"]["mapping_confirmed"] is False
+    assert "mapping_confirmed" not in config["mavlink"]
+    assert "mapping_confirmed" not in load_config()["mavlink"]
 
 
 def test_default_config_probes_local_sitl_tcp_endpoints():

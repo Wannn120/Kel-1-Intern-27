@@ -712,6 +712,180 @@ class MavlinkLink:
             )
         return actual
 
+    @staticmethod
+    def _scale_pwm(value: int | float, source_min: int, source_max: int,
+                   target_min: int, target_max: int) -> int:
+        """Scale a configured PWM value proportionally into autopilot RC calibration."""
+        fraction = (float(value) - source_min) / (source_max - source_min)
+        return round(target_min + fraction * (target_max - target_min))
+
+    def auto_configure_live_boat(self, config: dict) -> dict[str, int]:
+        """Read ArduPilot mapping/calibration and adapt the in-memory live profile.
+
+        This only reads autopilot parameters. It cannot verify wiring or propeller
+        direction, so the existing operator-ready prompt remains mandatory.
+        """
+        if self.autopilot_id != 3 or self.vehicle_type_id not in (10, 11):
+            raise ValueError(
+                "Automatic live mapping supports only ArduPilot Rover/Boat; "
+                "no RC override has been sent"
+            )
+
+        steering_mapping = self.read_parameter("RCMAP_ROLL", 0.5, 1)
+        throttle_mapping = self.read_parameter("RCMAP_THROTTLE", 0.5, 1)
+        steering_channel = round(steering_mapping)
+        throttle_channel = round(throttle_mapping)
+        if (abs(steering_mapping - steering_channel) > 1e-3
+                or abs(throttle_mapping - throttle_channel) > 1e-3):
+            raise ValueError(
+                "Autopilot RC channel mapping is not an integer; "
+                "no RC override has been sent"
+            )
+        if not (1 <= steering_channel <= 8 and 1 <= throttle_channel <= 8):
+            raise ValueError(
+                "Autopilot RC mapping is outside MAVLink override channels 1-8; "
+                "no RC override has been sent"
+            )
+        if steering_channel == throttle_channel:
+            raise ValueError(
+                "Autopilot maps steering and throttle to the same RC channel; "
+                "no RC override has been sent"
+            )
+        override_channel = config["mavlink"].get("operator_override_channel")
+        if override_channel in (steering_channel, throttle_channel):
+            raise ValueError(
+                "Detected actuator mapping conflicts with operator_override_channel; "
+                "no RC override has been sent"
+            )
+
+        functions: dict[int, list[int]] = {26: [], 70: []}
+        for output_channel in range(1, 17):
+            function_value = self.read_parameter(
+                f"SERVO{output_channel}_FUNCTION", 0.5, 1,
+            )
+            function = round(function_value)
+            if abs(function_value - function) > 1e-3:
+                raise ValueError(
+                    f"SERVO{output_channel}_FUNCTION is not an integer; "
+                    "no RC override has been sent"
+                )
+            if function in functions:
+                functions[function].append(output_channel)
+        if len(functions[26]) != 1 or len(functions[70]) != 1:
+            raise ValueError(
+                "Could not uniquely detect ArduPilot outputs for steering "
+                f"(SERVOx_FUNCTION=26: {functions[26]}) and throttle "
+                f"(SERVOx_FUNCTION=70: {functions[70]}); no RC override has been sent"
+            )
+
+        def read_calibration(prefix: str, channel: int) -> tuple[int, int, int]:
+            values = tuple(round(self.read_parameter(
+                f"{prefix}{channel}_{suffix}", 0.5, 1,
+            )) for suffix in ("MIN", "TRIM", "MAX"))
+            minimum, trim, maximum = values
+            if not (500 <= minimum < trim < maximum <= 2500):
+                raise ValueError(
+                    f"Invalid {prefix}{channel} MIN/TRIM/MAX calibration "
+                    f"{values}; no RC override has been sent"
+                )
+            return values
+
+        steering_rc = read_calibration("RC", steering_channel)
+        throttle_rc = read_calibration("RC", throttle_channel)
+        steering_output = read_calibration("SERVO", functions[26][0])
+        throttle_output = read_calibration("SERVO", functions[70][0])
+
+        mavlink = config["mavlink"]
+        mavlink["steering_channel"] = steering_channel
+        mavlink["throttle_channel"] = throttle_channel
+        self.steering_channel, self.throttle_channel = (
+            steering_channel, throttle_channel,
+        )
+        control = config["control"]
+        control["steering_pwm_min"] = self._scale_pwm(
+            control["steering_pwm_min"], 1000, 2000,
+            steering_rc[0], steering_rc[2],
+        )
+        control["steering_pwm_max"] = self._scale_pwm(
+            control["steering_pwm_max"], 1000, 2000,
+            steering_rc[0], steering_rc[2],
+        )
+        control["steering_pwm_center"] = steering_rc[1]
+        if not control["steering_pwm_min"] < steering_rc[1] < control["steering_pwm_max"]:
+            raise ValueError(
+                "Detected steering trim falls outside the configured steering "
+                "range; no RC override has been sent"
+            )
+        control["steering_pwm_per_error"] = round(
+            control["steering_pwm_per_error"]
+            * (steering_rc[2] - steering_rc[0]) / 1000
+        )
+        control["throttle_pwm_stop"] = throttle_rc[1]
+        control["throttle_pwm_min"] = max(
+            throttle_rc[1],
+            self._scale_pwm(control["throttle_pwm_min"], 1000, 2000,
+                            throttle_rc[0], throttle_rc[2]),
+        )
+        control["throttle_pwm_max"] = self._scale_pwm(
+            control["throttle_pwm_max"], 1000, 2000,
+            throttle_rc[0], throttle_rc[2],
+        )
+        if control["throttle_pwm_max"] < control["throttle_pwm_min"]:
+            raise ValueError(
+                "Detected throttle range cannot support the configured forward "
+                "throttle envelope; no RC override has been sent"
+            )
+
+        speed = config["speed"]
+        for key in ("minimum_pwm", "maximum_pwm", "black_pass_pwm", "arc_pwm",
+                    "finish_approach_pwm", "finish_push_pwm"):
+            speed[key] = self._scale_pwm(
+                speed[key], 1000, 2000, throttle_rc[0], throttle_rc[2],
+            )
+        speed["minimum_pwm"] = max(
+            control["throttle_pwm_min"], throttle_rc[1], speed["minimum_pwm"],
+        )
+        speed["maximum_pwm"] = min(
+            control["throttle_pwm_max"], speed["maximum_pwm"],
+        )
+        if speed["minimum_pwm"] > speed["maximum_pwm"]:
+            raise ValueError(
+                "Detected throttle calibration cannot support the configured "
+                "speed profile; no RC override has been sent"
+            )
+        for key in ("black_pass_pwm", "arc_pwm", "finish_approach_pwm",
+                    "finish_push_pwm"):
+            speed[key] = max(speed["minimum_pwm"], min(speed["maximum_pwm"], speed[key]))
+
+        if control.get("reverse_enabled", False):
+            control["reverse_pwm"] = self._scale_pwm(
+                control["reverse_pwm"], 1000, 2000,
+                throttle_rc[0], throttle_rc[2],
+            )
+            if not throttle_rc[0] <= control["reverse_pwm"] < throttle_rc[1]:
+                raise ValueError(
+                    "Configured reverse PWM does not map below detected throttle "
+                    "trim; no RC override has been sent"
+                )
+        return {
+            "steering_rc_channel": steering_channel,
+            "throttle_rc_channel": throttle_channel,
+            "steering_servo_output": functions[26][0],
+            "throttle_servo_output": functions[70][0],
+            "steering_rc_min": steering_rc[0],
+            "steering_rc_trim": steering_rc[1],
+            "steering_rc_max": steering_rc[2],
+            "throttle_rc_min": throttle_rc[0],
+            "throttle_rc_trim": throttle_rc[1],
+            "throttle_rc_max": throttle_rc[2],
+            "steering_servo_min": steering_output[0],
+            "steering_servo_trim": steering_output[1],
+            "steering_servo_max": steering_output[2],
+            "throttle_servo_min": throttle_output[0],
+            "throttle_servo_trim": throttle_output[1],
+            "throttle_servo_max": throttle_output[2],
+        }
+
     def _stop_service(self) -> None:
         """Minta thread pengirim RC berhenti dan tunggu hingga selesai."""
         if self._service_thread is not None:

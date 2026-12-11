@@ -18,8 +18,10 @@ terminal setiap frame.
    - `--connection` : port/URL MAVLink eksplisit.
    - `--sitl` : profil ArduRover SITL lokal (`tcp:127.0.0.1:5762`).
    - `--check-connection` : mode baca-saja, tanpa kamera/aktuator.
-   - `--enable-actuators` : mengaktifkan RC override (tidak pernah auto-ARM).
-   - `--start` : melewati prompt operator.
+   - `--enable-actuators` : mengaktifkan jalur RC; ARM diminta setelah prompt
+     operator, dan hanya jika preflight lulus.
+   - `--start` : melewati prompt operator pada run tanpa aktuator; ditolak
+     bila aktuator diaktifkan.
    - `--dry-run` : headless, tanpa aktuator, mencetak perintah; menyiratkan `--no-display`.
    - `--no-display` : matikan jendela OpenCV.
    - `--save-video` : simpan feed beranotasi ke `output/logs/run_*.mp4` (setara
@@ -28,7 +30,9 @@ terminal setiap frame.
    - `--video` + `--enable-actuators` → error.
    - `--dry-run` + `--enable-actuators` → error.
    - `--sitl` hanya menerima endpoint TCP port 5762.
-   - `--enable-actuators` ditolak bila `mavlink.mapping_confirmed` masih `false`.
+   - `--enable-actuators` pada live otomatis membaca mapping RC, fungsi servo,
+     dan kalibrasi MIN/TRIM/MAX ArduPilot secara read-only; mapping ambigu/tidak
+     didukung ditolak sebelum RC override atau ARM.
 3. **Muat konfigurasi** (`load_config`) lalu terapkan override CLI (`--backend`,
    `--connection`, profil `--sitl`).
 4. **Mode `--check-connection`**: buka `MavlinkLink`, verifikasi heartbeat
@@ -36,7 +40,8 @@ terminal setiap frame.
    ArduRover `motorboat` (`SERVO1_FUNCTION=26` steering /
    `SERVO3_FUNCTION=70` throttle); cetak autopilot, baterai,
    channel RC input, dan servo output; lalu tutup dan keluar. Tidak mengirim
-   RC override atau menulis parameter.
+   RC override atau menulis parameter. Mode live menggunakan pembacaan parameter
+   serupa untuk menyesuaikan pemetaan dan PWM di memori proses sebelum prompt.
 5. **Siapkan sumber frame**: `cv2.VideoCapture` untuk video, atau `open_camera`
    + `LatestFrameCamera` (dengan reconnect) untuk kamera langsung.
 6. **Siapkan detektor**: `OpenVinoDetector` atau `HSVColorDetector` sesuai backend.
@@ -46,7 +51,7 @@ terminal setiap frame.
 9. **Bila aktuator aktif**:
    - buka `MavlinkLink`, verifikasi SITL dan mapping output servo (read-only),
    - loop preflight (`safety.check_preflight`) sampai lulus atau timeout,
-   - prompt operator (kecuali `--start` atau `require_operator_start: false`),
+   - prompt operator wajib bila aktuator aktif,
    - `link.start_background(...)`; kamera live memakai `command_rate_hz`,
      sedangkan replay SITL memakai minimal FPS video sumber.
 10. **`mission.start()`**, tandai hasil preflight berhasil dengan

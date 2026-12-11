@@ -81,6 +81,9 @@ Argumen setelah alias diteruskan ke tool tersebut. Contoh:
 # Kamera langsung tanpa mengaktifkan aktuator
 .\usv.cmd run --camera 0 --backend openvino
 
+# Misi kapal live (auto-discovery dan baca mapping autopilot)
+.\usv.cmd live --enable-actuators
+
 # Diagnostik koneksi (read-only)
 .\usv.cmd check
 .\usv.cmd run --check-connection
@@ -133,6 +136,9 @@ bash scripts/usv.sh dummy
 # Kamera langsung tanpa mengaktifkan aktuator
 bash scripts/usv.sh run --camera 0 --backend openvino
 
+# Misi kapal live (auto-discovery dan baca mapping autopilot)
+bash scripts/usv.sh live --enable-actuators
+
 # Diagnostik koneksi (read-only)
 bash scripts/usv.sh check
 bash scripts/usv.sh run --check-connection
@@ -179,8 +185,14 @@ bash scripts/usv.sh live --enable-actuators
 ```
 
 Kedua perintah meminta flag `--enable-actuators` secara eksplisit dan tetap
-menjalankan preflight serta prompt operator. Tekan Enter hanya setelah area
-aman: program lalu meminta ARM dan menunggu konfirmasi autopilot; saat misi
+menjalankan auto-discovery MAVLink, preflight, serta prompt operator. Live
+ArduPilot membaca mapping RC, fungsi servo, dan kalibrasi PWM dari parameter
+autopilot lalu menyesuaikan konfigurasi hanya di memori; tidak mengubah parameter
+autopilot. Jika mapping tidak terbaca, ambigu, atau autopilot tidak didukung,
+program berhenti sebelum ARM/RC override. Pemeriksaan software tidak dapat
+mendeteksi kabel lepas atau arah dorong fisik.
+Tekan Enter hanya setelah area aman: program lalu meminta ARM dan menunggu
+konfirmasi autopilot; saat misi
 mencapai `DONE`, throttle dinetralkan sebentar lalu DISARM diminta otomatis.
 `SAFE_STOP`, kegagalan, dan takeover yang terdeteksi oleh channel RC tidak memicu
 DISARM otomatis. Tanpa konfigurasi `operator_override_channel`, aplikasi tidak

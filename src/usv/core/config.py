@@ -13,7 +13,6 @@ DEFAULT_CONFIG = PROJECT_ROOT / "config" / "default.yaml"  # Konfigurasi utama b
 def apply_sitl_profile(config: dict[str, Any]) -> None:
     """Atur koneksi MAVLink untuk profil simulator SITL; tidak mengubah bagian lain."""
     config["mavlink"]["connection"] = "tcp:127.0.0.1:5762"
-    config["mavlink"]["mapping_confirmed"] = True
 
 
 def _deep_merge(base: dict, override: dict) -> None:
@@ -81,9 +80,6 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     refinement_iou = config["perception"].get("hsv_refinement_iou", 0.2)
     if not isinstance(refinement_iou, (int, float)) or not 0 <= refinement_iou <= 1:
         raise ValueError("perception.hsv_refinement_iou must be between 0 and 1")
-    # Minta konfirmasi eksplisit sebelum memakai pemetaan kanal MAVLink.
-    if not isinstance(config["mavlink"]["mapping_confirmed"], bool):
-        raise ValueError("mavlink.mapping_confirmed must be true or false")
     # Validasi batas PWM, zona kemudi, dan gain adaptif kontrol.
     control = config["control"]
     if control["throttle_pwm_min"] > control["throttle_pwm_max"]:
