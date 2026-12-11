@@ -18,22 +18,24 @@ SITL_MOTORBOAT_PROFILE_PARAMETERS = {
     "RCMAP_THROTTLE": 3.0,
     "SERVO1_FUNCTION": 26.0,
     "SERVO3_FUNCTION": 70.0,
-    "RC1_MIN": 1000.0,
+    # RC1/RC3 memakai default Mission Planner/ArduRover (1100-1900); hanya dibaca, tidak diubah.
+    "RC1_MIN": 1100.0,
     "RC1_TRIM": 1500.0,
-    "RC1_MAX": 2000.0,
-    "RC3_MIN": 1000.0,
+    "RC1_MAX": 1900.0,
+    "RC3_MIN": 1100.0,
     "RC3_TRIM": 1500.0,
-    "RC3_MAX": 2000.0,
+    "RC3_MAX": 1900.0,
     "SERVO1_MIN": 1000.0,
     "SERVO1_TRIM": 1500.0,
     "SERVO1_MAX": 2000.0,
     "SERVO3_MIN": 1000.0,
     "SERVO3_TRIM": 1500.0,
     "SERVO3_MAX": 2000.0,
-    "SIM_TIDE_SPEED": 0.5,
-    "SIM_WIND_SPD": 3.0,
+    # Lingkungan simulasi dibiarkan default SITL (angin/arus/gelombang mati).
+    "SIM_TIDE_SPEED": 0.0,
+    "SIM_WIND_SPD": 0.0,
     "SIM_WIND_T": 1.0,
-    "SIM_WAVE_ENABLE": 1.0,
+    "SIM_WAVE_ENABLE": 0.0,
 }
 
 
