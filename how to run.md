@@ -153,26 +153,16 @@ bash scripts/usv.sh hsv --video data/kolam.mp4 --label br
 bash scripts/usv.sh tune --logs output/logs/run_a.csv output/logs/run_b.csv
 ```
 
-## 4. Mission Planner SITL dan kamera live
+## 4. Kapal live (Pixhawk langsung) dan Mission Planner SITL
 
 > **Peringatan:** Perintah berikut dapat mengirim RC override. Gunakan hanya
 > setelah memeriksa pemetaan kanal/PWM, menjalankan preflight, memastikan
 > operator memegang kontrol, dan menyiapkan prosedur berhenti yang aman.
 
-Mission Planner ArduRover SITL harus aktif di `tcp:127.0.0.1:5762` sebelum
-menjalankan replay aktuator:
-
-```powershell
-.\usv.cmd sitl --enable-actuators
-```
-
-Di Linux, jalankan perintah yang sama melalui launcher Linux:
-
-```bash
-bash scripts/usv.sh sitl --enable-actuators
-```
-
-Untuk misi kamera live dengan flight controller:
+Untuk kapal asli, Mission Planner tidak wajib dijalankan. Hubungkan Pixhawk ke
+komputer yang menjalankan program melalui USB/telemetry; `live` mencari port
+MAVLink dan kamera secara otomatis. Jangan buka port serial yang sama di aplikasi
+lain secara bersamaan. Jalankan:
 
 ```powershell
 .\usv.cmd live --enable-actuators
@@ -184,8 +174,21 @@ Padanan Linux:
 bash scripts/usv.sh live --enable-actuators
 ```
 
-Kedua perintah meminta flag `--enable-actuators` secara eksplisit dan tetap
-menjalankan auto-discovery MAVLink, preflight, serta prompt operator. Live
+Mission Planner diperlukan hanya untuk menjalankan replay SITL. Untuk itu,
+aktifkan ArduRover SITL dan endpoint lokal `tcp:127.0.0.1:5762`, lalu jalankan:
+
+```powershell
+.\usv.cmd sitl --enable-actuators
+```
+
+Di Linux, jalankan perintah yang sama melalui launcher Linux:
+
+```bash
+bash scripts/usv.sh sitl --enable-actuators
+```
+
+Kedua mode meminta flag `--enable-actuators` secara eksplisit dan tetap
+menjalankan preflight serta prompt operator. Live
 ArduPilot membaca mapping RC, fungsi servo, dan kalibrasi PWM dari parameter
 autopilot lalu menyesuaikan konfigurasi hanya di memori; tidak mengubah parameter
 autopilot. Jika mapping tidak terbaca, ambigu, atau autopilot tidak didukung,
