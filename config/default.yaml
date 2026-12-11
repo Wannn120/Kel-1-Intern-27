@@ -61,7 +61,7 @@ mavlink:
   telemetry_sync_tolerance_s: 0.25 # Selisih waktu maksimum frame-telemetry yang dianggap cocok.
   steering_channel: 1 # Nomor input RC autopilot untuk perintah kemudi; verifikasi mapping fisik.
   throttle_channel: 3 # Nomor input RC autopilot untuk perintah throttle; verifikasi mapping fisik.
-  operator_override_channel: null # Channel switch takeover manual; null berarti tidak dipantau software.
+  operator_override_channel: 7 # Kanal RC (switch transmitter) untuk takeover; HARUS kanal selain steering/throttle dan sesuaikan dengan switch fisikmu. null = nonaktif.
   operator_override_pwm: 1800 # Ambang PWM switch yang menandakan operator mengambil alih.
 control:
   frame_width: 511 # Lebar koordinat frame yang dipakai untuk menghitung target.

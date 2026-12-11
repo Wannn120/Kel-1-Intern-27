@@ -348,6 +348,76 @@ def test_manual_override_releases_rc_and_ignores_later_commands():
         link.close()
 
 
+class RcChannels:
+    def __init__(self, **channels):
+        self.__dict__.update(channels)
+
+    def get_type(self):
+        return "RC_CHANNELS"
+
+
+class MessageConnection(FakeConnection):
+    def __init__(self):
+        super().__init__()
+        self.messages = []
+
+    def recv_match(self, **_kwargs):
+        return self.messages.pop(0) if self.messages else None
+
+
+def test_switch_takeover_releases_rc_from_service_thread():
+    connection = MessageConnection()
+    link = make_link(connection)
+    link.operator_override_channel = 7
+    try:
+        link.start_background(50, 0.3, 1500, 1500)
+        link.send_rc(1600, 1550)
+        assert connection.mav.wait_for(lambda command: command == (1600, 0, 1550, 0, 0, 0, 0, 0))
+        connection.messages.append(RcChannels(chan7_raw=1900))
+        assert connection.mav.wait_for(lambda command: command == (0,) * 8)
+        assert link._released is True
+        # Setelah takeover companion tidak boleh meng-override pilot lagi.
+        link.send_rc(1700, 1600)
+        sent = len(connection.mav.commands)
+        time.sleep(0.15)
+        assert len(connection.mav.commands) == sent
+    finally:
+        link.close()
+
+
+def test_unavailable_override_channel_value_does_not_trigger_takeover():
+    connection = MessageConnection()
+    link = make_link(connection)
+    link.operator_override_channel = 7
+    connection.messages.extend([RcChannels(chan7_raw=65535), RcChannels(chan7_raw=0)])
+    link._read_messages()
+    assert link.manual_override_active is False
+
+
+def test_switch_below_threshold_does_not_trigger_takeover():
+    connection = MessageConnection()
+    link = make_link(connection)
+    link.operator_override_channel = 7
+    connection.messages.append(RcChannels(chan7_raw=1100))
+    link._read_messages()
+    assert link.manual_override_active is False
+    connection.messages.append(RcChannels(chan7_raw=1900))
+    link._read_messages()
+    assert link.manual_override_active is True
+
+
+def test_rc_stream_is_requested_only_when_takeover_channel_configured():
+    connection = ArmingConnection()
+    link = make_link(connection)
+    link._request_rc_stream()
+    assert connection.mav.long_commands == []
+    link.operator_override_channel = 7
+    link._request_rc_stream()
+    command = connection.mav.long_commands[0]
+    assert command[2] == mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL
+    assert command[4] == float(mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS)
+
+
 def test_reconnect_replaces_dead_connection(monkeypatch):
     import usv.hardware.devices as hardware
 
