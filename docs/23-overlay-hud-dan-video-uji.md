@@ -131,7 +131,8 @@ abu terang, `sy` kuning.
 Runner kamera live dan replay SITL meminta konfirmasi operator sebelum ARM, lalu
 menunggu ACK dan heartbeat autopilot. `realMission` otomatis mendeteksi mapping
 RC dan output servo ArduPilot serta kalibrasi PWM secara read-only; konfigurasi
-yang ambigu atau tidak didukung ditolak sebelum RC override. Pemeriksaan ini
+yang tidak terbaca atau tidak didukung ditolak sebelum RC override. Beberapa
+output servo dengan fungsi steering/throttle yang sama didukung. Pemeriksaan ini
 tidak bisa membuktikan kabel atau arah dorong fisik. Replay video hanya menerima endpoint lokal
 `tcp:127.0.0.1:5762`, profil ArduRover `motorboat` (`SERVO1_FUNCTION=26`
 steering, `SERVO3_FUNCTION=70` throttle), mode MANUAL dan kecepatan awal

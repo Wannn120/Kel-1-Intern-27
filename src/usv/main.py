@@ -356,12 +356,18 @@ def main(argv: list[str] | None = None) -> int:
                 raise RuntimeError(
                     f"Mapping aktuator live tidak dapat diverifikasi: {reason}"
                 ) from error
+            steering_outputs = "/".join(
+                map(str, live_mapping["steering_servo_outputs"]),
+            )
+            throttle_outputs = "/".join(
+                map(str, live_mapping["throttle_servo_outputs"]),
+            )
             print(
                 "[mavlink] Mapping terdeteksi: "
                 f"RC{live_mapping['steering_rc_channel']} -> "
-                f"SERVO{live_mapping['steering_servo_output']} steering, "
+                f"SERVO{steering_outputs} steering, "
                 f"RC{live_mapping['throttle_rc_channel']} -> "
-                f"SERVO{live_mapping['throttle_servo_output']} throttle."
+                f"SERVO{throttle_outputs} throttle."
             )
             print(
                 "[mavlink] Kalibrasi RC steering "

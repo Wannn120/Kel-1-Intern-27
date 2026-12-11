@@ -191,7 +191,9 @@ Kedua mode meminta flag `--enable-actuators` secara eksplisit dan tetap
 menjalankan preflight serta prompt operator. Live
 ArduPilot membaca mapping RC, fungsi servo, dan kalibrasi PWM dari parameter
 autopilot lalu menyesuaikan konfigurasi hanya di memori; tidak mengubah parameter
-autopilot. Jika mapping tidak terbaca, ambigu, atau autopilot tidak didukung,
+autopilot. Beberapa output servo untuk fungsi yang sama (misalnya SERVO1/2
+steering dan SERVO3/4 throttle) didukung; tiap output diperiksa kalibrasinya.
+Jika fungsi tidak terbaca, autopilot tidak didukung, atau kalibrasi tidak valid,
 program berhenti sebelum ARM/RC override. Pemeriksaan software tidak dapat
 mendeteksi kabel lepas atau arah dorong fisik.
 Tekan Enter hanya setelah area aman: program lalu meminta ARM dan menunggu

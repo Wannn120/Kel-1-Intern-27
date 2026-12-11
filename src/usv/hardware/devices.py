@@ -719,7 +719,9 @@ class MavlinkLink:
         fraction = (float(value) - source_min) / (source_max - source_min)
         return round(target_min + fraction * (target_max - target_min))
 
-    def auto_configure_live_boat(self, config: dict) -> dict[str, int]:
+    def auto_configure_live_boat(
+        self, config: dict,
+    ) -> dict[str, int | list[int]]:
         """Read ArduPilot mapping/calibration and adapt the in-memory live profile.
 
         This only reads autopilot parameters. It cannot verify wiring or propeller
@@ -771,9 +773,9 @@ class MavlinkLink:
                 )
             if function in functions:
                 functions[function].append(output_channel)
-        if len(functions[26]) != 1 or len(functions[70]) != 1:
+        if not functions[26] or not functions[70]:
             raise ValueError(
-                "Could not uniquely detect ArduPilot outputs for steering "
+                "Could not detect ArduPilot outputs for steering "
                 f"(SERVOx_FUNCTION=26: {functions[26]}) and throttle "
                 f"(SERVOx_FUNCTION=70: {functions[70]}); no RC override has been sent"
             )
@@ -792,8 +794,14 @@ class MavlinkLink:
 
         steering_rc = read_calibration("RC", steering_channel)
         throttle_rc = read_calibration("RC", throttle_channel)
-        steering_output = read_calibration("SERVO", functions[26][0])
-        throttle_output = read_calibration("SERVO", functions[70][0])
+        steering_outputs = {
+            channel: read_calibration("SERVO", channel)
+            for channel in functions[26]
+        }
+        throttle_outputs = {
+            channel: read_calibration("SERVO", channel)
+            for channel in functions[70]
+        }
 
         mavlink = config["mavlink"]
         mavlink["steering_channel"] = steering_channel
@@ -870,20 +878,24 @@ class MavlinkLink:
         return {
             "steering_rc_channel": steering_channel,
             "throttle_rc_channel": throttle_channel,
-            "steering_servo_output": functions[26][0],
-            "throttle_servo_output": functions[70][0],
+            "steering_servo_outputs": functions[26],
+            "throttle_servo_outputs": functions[70],
             "steering_rc_min": steering_rc[0],
             "steering_rc_trim": steering_rc[1],
             "steering_rc_max": steering_rc[2],
             "throttle_rc_min": throttle_rc[0],
             "throttle_rc_trim": throttle_rc[1],
             "throttle_rc_max": throttle_rc[2],
-            "steering_servo_min": steering_output[0],
-            "steering_servo_trim": steering_output[1],
-            "steering_servo_max": steering_output[2],
-            "throttle_servo_min": throttle_output[0],
-            "throttle_servo_trim": throttle_output[1],
-            "throttle_servo_max": throttle_output[2],
+            **{
+                f"steering_servo{channel}_{name}": value
+                for channel, calibration in steering_outputs.items()
+                for name, value in zip(("min", "trim", "max"), calibration)
+            },
+            **{
+                f"throttle_servo{channel}_{name}": value
+                for channel, calibration in throttle_outputs.items()
+                for name, value in zip(("min", "trim", "max"), calibration)
+            },
         }
 
     def _stop_service(self) -> None:

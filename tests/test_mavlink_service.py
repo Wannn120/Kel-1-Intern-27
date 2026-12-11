@@ -419,8 +419,8 @@ def test_live_boat_mapping_is_detected_and_calibration_adapted_read_only():
 
     assert mapping["steering_rc_channel"] == 2
     assert mapping["throttle_rc_channel"] == 4
-    assert mapping["steering_servo_output"] == 5
-    assert mapping["throttle_servo_output"] == 6
+    assert mapping["steering_servo_outputs"] == [5]
+    assert mapping["throttle_servo_outputs"] == [6]
     assert config["mavlink"]["steering_channel"] == 2
     assert config["mavlink"]["throttle_channel"] == 4
     assert config["control"]["steering_pwm_center"] == 1540
@@ -446,19 +446,46 @@ def test_live_boat_mapping_rejects_non_ardupilot_without_sending_rc():
         raise AssertionError("unsupported autopilot must not be auto-configured")
 
 
-def test_live_boat_mapping_rejects_duplicate_servo_functions_without_rc_output():
+def test_live_boat_mapping_accepts_multiple_outputs_per_function():
     parameters = live_boat_parameters()
-    parameters["SERVO7_FUNCTION"] = 26
+    parameters["SERVO1_FUNCTION"] = 26
+    parameters["SERVO2_FUNCTION"] = 26
+    parameters["SERVO3_FUNCTION"] = 70
+    parameters["SERVO4_FUNCTION"] = 70
+    parameters["SERVO5_FUNCTION"] = 0
+    parameters["SERVO6_FUNCTION"] = 0
+    parameters.update({
+        "SERVO1_MIN": 1100, "SERVO1_TRIM": 1500, "SERVO1_MAX": 1900,
+        "SERVO2_MIN": 1050, "SERVO2_TRIM": 1500, "SERVO2_MAX": 1950,
+        "SERVO3_MIN": 1000, "SERVO3_TRIM": 1500, "SERVO3_MAX": 2000,
+        "SERVO4_MIN": 1050, "SERVO4_TRIM": 1520, "SERVO4_MAX": 1950,
+    })
+    connection = FakeParameterConnection(parameters)
+    link = make_link(connection)
+
+    mapping = link.auto_configure_live_boat(load_config())
+
+    assert mapping["steering_servo_outputs"] == [1, 2]
+    assert mapping["throttle_servo_outputs"] == [3, 4]
+    assert mapping["steering_servo2_min"] == 1050
+    assert mapping["throttle_servo4_trim"] == 1520
+    assert connection.mav.commands == []
+
+
+def test_live_boat_mapping_rejects_missing_servo_functions_without_rc_output():
+    parameters = live_boat_parameters()
+    parameters["SERVO5_FUNCTION"] = 0
+    parameters["SERVO6_FUNCTION"] = 0
     connection = FakeParameterConnection(parameters)
     link = make_link(connection)
 
     try:
         link.auto_configure_live_boat(load_config())
     except ValueError as error:
-        assert "Could not uniquely detect" in str(error)
+        assert "Could not detect" in str(error)
         assert connection.mav.commands == []
     else:
-        raise AssertionError("ambiguous servo mapping must fail closed")
+        raise AssertionError("missing servo mapping must fail closed")
 
 
 def test_sitl_profile_rejects_twin_thruster_skid_functions_as_wrong_model():

@@ -31,7 +31,8 @@ terminal setiap frame.
    - `--dry-run` + `--enable-actuators` → error.
    - `--sitl` hanya menerima endpoint TCP port 5762.
    - `--enable-actuators` pada live otomatis membaca mapping RC, fungsi servo,
-     dan kalibrasi MIN/TRIM/MAX ArduPilot secara read-only; mapping ambigu/tidak
+     dan kalibrasi MIN/TRIM/MAX ArduPilot secara read-only. Beberapa output
+     servo dengan fungsi yang sama didukung; mapping yang hilang atau tidak
      didukung ditolak sebelum RC override atau ARM.
 3. **Muat konfigurasi** (`load_config`) lalu terapkan override CLI (`--backend`,
    `--connection`, profil `--sitl`).

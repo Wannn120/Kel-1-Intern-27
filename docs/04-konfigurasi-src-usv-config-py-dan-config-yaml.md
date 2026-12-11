@@ -16,9 +16,10 @@
 `tcp:127.0.0.1:5762` **di memori proses**; tidak menulis YAML/parameter.
 Saat live ArduPilot, aplikasi membaca mapping RC, fungsi output servo, dan
 kalibrasi MIN/TRIM/MAX melalui MAVLink lalu menyesuaikan batas perintah di
-memori saja. Parameter yang tidak dikenal atau mapping ambigu ditolak sebelum
-RC override. Pemeriksaan software tidak dapat memverifikasi kabel atau arah
-dorong fisik.
+memori saja. Beberapa output servo dengan fungsi sama didukung dan kalibrasi
+masing-masing dibaca. Fungsi steering/throttle yang tidak ditemukan atau
+parameter yang tidak didukung ditolak sebelum RC override. Pemeriksaan software
+tidak dapat memverifikasi kabel atau arah dorong fisik.
 
 ### Aturan validasi penting
 
