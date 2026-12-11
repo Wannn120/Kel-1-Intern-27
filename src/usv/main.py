@@ -250,10 +250,13 @@ def main(argv: list[str] | None = None) -> int:
         raise
     reconnect_attempts = config["camera"].get("reconnect_attempts", 3)
     if args.video:
-        replay_sample_rate = (
-            video_source_fps(capture, config["camera"]["fps"])
-            if args.sitl_replay_actuators else None
-        )
+        replay_sample_rate = None
+        if args.sitl_replay_actuators:
+            # Laju tetap dari config bila ada; jika null pakai FPS asli video (setiap frame).
+            replay_sample_rate = (
+                config["perception"].get("replay_sample_rate_hz")
+                or video_source_fps(capture, config["camera"]["fps"])
+            )
         camera_stream = VideoFileFrames(
             capture, config["camera"]["fps"], sample_rate_hz=replay_sample_rate)
         runtime_control_rate_hz = config["perception"]["control_rate_hz"]
@@ -262,8 +265,9 @@ def main(argv: list[str] | None = None) -> int:
                 camera_stream.sample_rate_hz or runtime_control_rate_hz
             )
             print(
-                f"[SITL replay] Memproses setiap frame sumber pada "
-                f"{runtime_control_rate_hz:.2f} Hz; tidak melakukan sampling 15 Hz."
+                f"[SITL replay] Sampling frame sumber pada "
+                f"{runtime_control_rate_hz:.2f} Hz (FPS video {camera_stream.fps:.2f}); "
+                f"atur perception.replay_sample_rate_hz di config."
             )
     else:
         reopen = None

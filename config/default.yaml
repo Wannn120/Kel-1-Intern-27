@@ -21,6 +21,7 @@ perception:
   backend: openvino  # Backend deteksi utama, misalnya openvino atau hsv sesuai implementasi.
   control_rate_hz: 15  # Sampling kontrol menangkap gate transien; replay --all-frames memakai FPS sumber.
   hsv_refinement_iou: 0.20  # IoU minimum agar deteksi HSV sekelas boleh memperbaiki box OpenVINO.
+  replay_sample_rate_hz: 15  # Laju sampling replay video SITL (Hz); null = FPS asli video (setiap frame), dibatasi maksimal FPS video.
 # Pengaturan segmentasi dan penyaringan kandidat untuk backend HSV.
 hsv:
   roi_top_ratio: 0.0  # Proporsi bagian atas frame yang dipotong dari area pencarian HSV.
@@ -73,12 +74,12 @@ control:
   kd: 0.0  # Gain derivatif steering; naikkan hanya setelah menguji noise deteksi.
   steering_pwm_per_error: 250  # Skala perubahan PWM per error; kalibrasikan di bench.
   steering_pwm_center: 1500  # PWM kemudi lurus/netral; nilai aktual bergantung servo/autopilot.
-  steering_pwm_min: 1300  # Batas PWM kemudi minimum yang diizinkan kontrol.
-  steering_pwm_max: 1700  # Batas PWM kemudi maksimum yang diizinkan kontrol.
+  steering_pwm_min: 1100  # Batas PWM kemudi minimum yang diizinkan kontrol (default RC Mission Planner).
+  steering_pwm_max: 1900  # Batas PWM kemudi maksimum yang diizinkan kontrol (default RC Mission Planner).
   steering_inverted: false  # true membalik arah koreksi steering jika arah gerak terbalik.
   throttle_pwm_stop: 1500  # PWM netral/berhenti ESC; wajib dikalibrasi untuk ESC yang dipakai.
-  throttle_pwm_min: 1500  # Batas bawah throttle maju yang diizinkan kontrol.
-  throttle_pwm_max: 1650  # Batas atas throttle yang diizinkan kontrol.
+  throttle_pwm_min: 1100  # Batas bawah rentang throttle (default RC Mission Planner); maju dibatasi oleh speed.minimum_pwm.
+  throttle_pwm_max: 1900  # Batas atas throttle yang diizinkan kontrol (default RC Mission Planner).
   max_pwm_change_per_s: 180  # Batas laju perubahan steering/throttle PWM per detik.
   adaptive_near_distance_m: 0.8  # Jarak di bawah nilai ini dianggap objek dekat untuk adaptasi.
   adaptive_far_distance_m: 4.0  # Jarak di atas nilai ini dianggap objek jauh untuk adaptasi.
@@ -89,6 +90,7 @@ control:
   reverse_pwm: 1450  # PWM pulsa reverse, hanya dipakai jika reverse_enabled true.
   reverse_pulse_s: 1.0  # Durasi satu pulsa reverse dalam detik.
   reverse_attempts: 1  # Jumlah pulsa reverse maksimum sebelum SAFE_STOP.
+  manual_control: false  # Mode manual PWM nonaktif; kendali hanya dari controller otomatis.
 mission:
   gates_required: 3  # Jumlah gate yang harus dilewati sebelum tahap misi berikutnya.
   gate_near_height_ratio: 0.10  # Rasio tinggi box untuk menandai gate sudah dekat.
@@ -138,12 +140,21 @@ mission:
   obstacle_avoid_s: 2.0  # Lama manuver penghindaran obstacle dalam detik.
   obstacle_avoid_fraction: 0.50  # Besar bias belok saat manuver penghindaran.
 speed:
-  minimum_pwm: 1540  # Di log SITL, 1520 menghasilkan SERVO3=1500 (netral); kalibrasikan ulang untuk ESC/kapal lain.
+  minimum_pwm: 1100  # Batas bawah rentang; saat dimuat otomatis dinaikkan ke PWM setara min_speed_mps agar tidak mundur/terlalu pelan.
   turn_slowdown: 0.35  # Fraksi pengurangan throttle saat error visual menuntut belokan besar.
   cruise_pwm: 1580  # PWM jelajah untuk fase lintasan umum.
-  maximum_pwm: 1650  # Batas atas PWM yang dipakai profil kecepatan misi.
+  maximum_pwm: 1900  # Batas atas PWM yang dipakai profil kecepatan misi (setara max_speed_mps).
   black_pass_pwm: 1550  # PWM maju saat melewati buoy hitam.
   arc_pwm: 1540  # PWM maju saat mengikuti busur atau melakukan SEARCH.
   finish_approach_pwm: 1540  # PWM maju saat mendekati buoy finish.
   finish_push_pwm: 1540  # Nilai PWM fase dorongan akhir; saat ini hanya divalidasi, belum dikirim controller.
+  # Konversi PWM <-> m/s linear: throttle_pwm_stop = 0 m/s, maximum_pwm = max_speed_mps.
+  max_speed_mps: 2.0  # Kecepatan maksimum thruster (m/s) pada maximum_pwm.
+  min_speed_mps: 0.1  # Kecepatan minimum thruster (m/s); PWM yang lebih pelan dinaikkan ke nilai ini.
+  # Opsional: atur kecepatan fase dalam m/s. Jika diisi, menggantikan nilai *_pwm yang sesuai.
+  cruise_mps: null  # Pengganti cruise_pwm.
+  black_pass_mps: null  # Pengganti black_pass_pwm.
+  arc_mps: null  # Pengganti arc_pwm.
+  finish_approach_mps: null  # Pengganti finish_approach_pwm.
+  finish_push_mps: null  # Pengganti finish_push_pwm.
 # Ambang safety berada di config/failsafe.yaml (overlay otomatis).
