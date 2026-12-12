@@ -106,6 +106,10 @@ def test_forward_pwm_envelope_cannot_cross_throttle_neutral(tmp_path):
 
     config = load_config()
     config["control"]["throttle_pwm_min"] = 1400
+    # Uji validasi PWM mentah: tanpa max_speed_mps, loader tidak menaikkan
+    # minimum_pwm otomatis sehingga batas netral diverifikasi apa adanya.
+    config["speed"].pop("max_speed_mps", None)
+    config["speed"].pop("min_speed_mps", None)
     config["speed"]["minimum_pwm"] = 1490
     config_path = tmp_path / "default.yaml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")

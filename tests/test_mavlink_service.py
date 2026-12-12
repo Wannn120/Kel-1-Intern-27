@@ -376,6 +376,8 @@ def test_switch_takeover_releases_rc_from_service_thread():
         connection.messages.append(RcChannels(chan7_raw=1900))
         assert connection.mav.wait_for(lambda command: command == (0,) * 8)
         assert link._released is True
+        # release_rc mengirim tiga paket nol berjeda; tunggu burst selesai sebelum mengukur.
+        time.sleep(0.1)
         # Setelah takeover companion tidak boleh meng-override pilot lagi.
         link.send_rc(1700, 1600)
         sent = len(connection.mav.commands)
@@ -575,14 +577,14 @@ def test_sitl_profile_rejects_twin_thruster_skid_functions_as_wrong_model():
 
 def test_sitl_profile_rejects_different_simulation_environment():
     parameters = SITL_MOTORBOAT_PROFILE_PARAMETERS.copy()
-    parameters["SIM_WIND_SPD"] = 0.0
+    parameters["SIM_WIND_SPD"] = 3.0
     connection = FakeParameterConnection(parameters)
     link = make_link(connection)
 
     try:
         link.verify_sitl_boat_profile()
     except ValueError as error:
-        assert "SIM_WIND_SPD=0 (expected 3)" in str(error)
+        assert "SIM_WIND_SPD=3 (expected 0)" in str(error)
     else:
         raise AssertionError("different SITL wind profile should be rejected")
 

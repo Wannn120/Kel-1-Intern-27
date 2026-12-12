@@ -140,7 +140,7 @@ mission:
   obstacle_avoid_s: 2.0 # Lama manuver penghindaran obstacle dalam detik.
   obstacle_avoid_fraction: 0.50 # Besar bias belok saat manuver penghindaran.
 speed:
-  minimum_pwm: 1100 # Batas bawah rentang; saat dimuat otomatis dinaikkan ke PWM setara min_speed_mps agar tidak mundur/terlalu pelan.
+  minimum_pwm: 1650 # Batas bawah throttle maju (setara 0.75 m/s); semua PWM fase dinaikkan minimal ke nilai ini.
   turn_slowdown: 0.7 # Fraksi pengurangan throttle saat error visual menuntut belokan besar.
   cruise_pwm: 1580 # PWM jelajah untuk fase lintasan umum.
   maximum_pwm: 1900 # Batas atas PWM yang dipakai profil kecepatan misi (setara max_speed_mps).
